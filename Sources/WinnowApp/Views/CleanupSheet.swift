@@ -78,6 +78,22 @@ struct CleanupSheet: View {
                 }
             }
 
+            // Without the Trash row there is no way to free the space from
+            // here, and the reason is not something to leave under "More…".
+            if proposal.bucket(.trash) == nil {
+                HStack(spacing: 10) {
+                    Image(systemName: "lock")
+                        .foregroundStyle(.secondary)
+                    Text("Winnow can't read the Trash, so it can't empty it.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button("Grant Access…", action: openFullDiskAccessSettings)
+                        .controlSize(.small)
+                }
+            }
+
             if showsMore {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Caches go to the Trash, so they can be put back until it is emptied. Emptying the Trash cannot be undone.")
@@ -266,6 +282,11 @@ struct CleanupSheet: View {
 
     private func abbreviated(_ path: String) -> String {
         (path as NSString).abbreviatingWithTildeInPath
+    }
+
+    private func openFullDiskAccessSettings() {
+        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
+        NSWorkspace.shared.open(url)
     }
 
     private func openTrash() {

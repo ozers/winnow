@@ -48,9 +48,30 @@ sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" \
 # A bundle with no signature at all is refused by Gatekeeper on first launch.
 # Ad hoc signing is enough for a local build; a release goes out with a
 # Developer ID identity and notarisation instead.
-echo "==> signing (ad hoc)"
-codesign --force --sign - --timestamp=none "$APP" >/dev/null 2>&1 \
-  || echo "    codesign failed; the app will still run locally"
+# Signed with a real identity when the keychain has one. It matters locally,
+# not just for release: macOS ties a Full Disk Access grant to the app's
+# signature, and an ad hoc signature is different on every build, so each
+# rebuild silently lost the grant and the app went back to not being able to
+# read the Trash. Set WINNOW_SIGN_IDENTITY to choose one, or to "-" for ad hoc.
+IDENTITY="${WINNOW_SIGN_IDENTITY:-}"
+if [[ -z "$IDENTITY" ]]; then
+  for kind in "Developer ID Application" "Apple Development"; do
+    IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
+      | awk -v kind="$kind" 'index($0, kind) { print $2; exit }')"
+    [[ -n "$IDENTITY" ]] && break
+  done
+fi
+IDENTITY="${IDENTITY:--}"
+
+if [[ "$IDENTITY" == "-" ]]; then
+  echo "==> signing (ad hoc; Full Disk Access will not survive a rebuild)"
+else
+  echo "==> signing (identity ${IDENTITY:0:8}…)"
+fi
+codesign --force --sign "$IDENTITY" --timestamp=none "$APP" >/dev/null 2>&1 \
+  || { echo "    signing with that identity failed; falling back to ad hoc"
+       codesign --force --sign - --timestamp=none "$APP" >/dev/null 2>&1 \
+         || echo "    codesign failed; the app will still run locally"; }
 
 echo "==> done: $APP"
 if $OPEN_AFTER; then

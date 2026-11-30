@@ -37,6 +37,8 @@ struct CommandRow: View {
 struct LocationRow: View {
     let path: String
     let bytes: Int64
+    /// macOS would not let Winnow open it, so there is no figure to show.
+    var isUnreadable = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -48,9 +50,17 @@ struct LocationRow: View {
                 .truncationMode(.middle)
                 .textSelection(.enabled)
             Spacer(minLength: 8)
-            Text(ByteFormat.string(bytes))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
+            // "Zero KB" beside a folder Winnow was not allowed to open is a
+            // refusal reported as a measurement.
+            if isUnreadable {
+                Label("Can't read", systemImage: "lock")
+                    .foregroundStyle(.secondary)
+                    .help("macOS protects this folder. Its size is unknown, not zero.")
+            } else {
+                Text(ByteFormat.string(bytes))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
             Button(action: reveal) {
                 Label("Show in Finder", systemImage: "arrow.up.forward.app")
                     .labelStyle(.iconOnly)

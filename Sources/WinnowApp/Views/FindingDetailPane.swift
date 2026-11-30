@@ -74,7 +74,13 @@ struct FindingDetailPane: View {
             if !finding.located.isEmpty {
                 Section(finding.located.count == 1 ? "Location" : "Locations") {
                     ForEach(finding.located, id: \.path) { entry in
-                        LocationRow(path: entry.path, bytes: entry.total.reclaimable)
+                        LocationRow(
+                            path: entry.path,
+                            bytes: entry.total.reclaimable,
+                            isUnreadable: finding.gaps.contains {
+                                $0.path == entry.path && $0.reason == .permissionDenied
+                            }
+                        )
                     }
                 }
             }

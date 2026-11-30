@@ -32,9 +32,12 @@ struct OverviewPane: View {
                 reclaimable
             }
 
-            if !survey.refillReadings.isEmpty {
+            // Only what came back. Seven rows of "nothing back" are seven
+            // rows of nothing; each item's own page still has its reading.
+            let returned = survey.refillReadings.filter { $0.observation.returned > 0 }
+            if !returned.isEmpty {
                 Section("Since your last clean-up") {
-                    ForEach(survey.refillReadings) { reading in
+                    ForEach(returned) { reading in
                         Button {
                             state.navigation.selection = .finding(reading.key)
                         } label: {
