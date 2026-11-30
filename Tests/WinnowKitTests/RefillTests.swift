@@ -194,3 +194,18 @@ import Testing
     }
 }
 
+
+@Suite struct CatalogCopyTests {
+    /// These sentences are shown to people deciding whether to delete
+    /// something. A run of spaces in the middle of one, left behind by a
+    /// joined line, reads as a typo in the one place it should not.
+    @Test("no catalog sentence carries a stray run of spaces or a line break")
+    func copyIsClean() {
+        for target in Catalog.targets {
+            for text in [target.title, target.producer, target.consequence, target.regeneration.advice] {
+                #expect(!text.contains("  "), "\(target.key): \(text)")
+                #expect(!text.contains("\n"), "\(target.key): \(text)")
+            }
+        }
+    }
+}

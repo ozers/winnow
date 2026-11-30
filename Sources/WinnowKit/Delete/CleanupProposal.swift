@@ -41,9 +41,14 @@ public struct CleanupProposal: Sendable {
     /// Groups with something in them, in the order they are shown.
     public let buckets: [Bucket]
 
-    /// Measured space that stays freed but belongs to no group: simulator
-    /// data, virtual devices, anything only the user can judge. Never part of
-    /// a clean-up, and reported so the headline is not mistaken for the whole.
+    /// Measured items that stay freed but belong to no group: simulator
+    /// data, virtual devices, anything only the user can judge, largest
+    /// first. Each can be added to a clean-up by name and is never added
+    /// otherwise — these are the ones where something is actually lost.
+    public let optional: [Finding]
+
+    /// What ``optional`` holds between them, so the headline is not mistaken
+    /// for the whole.
     public let undecidedBytes: Int64
 
     private let findings: [Finding]
@@ -74,8 +79,19 @@ public struct CleanupProposal: Sendable {
         ]
         self.buckets = all.filter { !$0.findings.isEmpty }
 
-        let grouped = all.reduce(0) { $0 + $1.bytes }
-        self.undecidedBytes = max(0, SurveyTotals(findings).lasting - grouped)
+        let grouped = Set(all.flatMap { $0.findings.map(\.target.key) })
+        self.optional = findings
+            .filter { finding in
+                !finding.isAdviceOnly
+                    && finding.total.reclaimable > 0
+                    // Bytes that return within minutes are not offered as a
+                    // gain anywhere, and not here either.
+                    && finding.target.refill.isWorthCounting
+                    && finding.target.key != Catalog.trashKey
+                    && !grouped.contains(finding.target.key)
+            }
+            .sorted { $0.total.reclaimable > $1.total.reclaimable }
+        self.undecidedBytes = optional.reduce(0) { $0 + $1.total.reclaimable }
     }
 
     /// Nothing to clean: no group holds anything. An empty Trash on its own
@@ -86,9 +102,10 @@ public struct CleanupProposal: Sendable {
         buckets.first { $0.group == group }
     }
 
-    /// What the given groups hold between them.
-    public func bytes(enabling groups: Set<Group>) -> Int64 {
+    /// What the given groups, and the named optional items, hold between them.
+    public func bytes(enabling groups: Set<Group>, including keys: Set<String> = []) -> Int64 {
         buckets.filter { groups.contains($0.group) }.reduce(0) { $0 + $1.bytes }
+            + optional.filter { keys.contains($0.target.key) }.reduce(0) { $0 + $1.total.reclaimable }
     }
 
     // MARK: - Plans
@@ -121,10 +138,15 @@ public struct CleanupProposal: Sendable {
     /// what a selection admits, so no switch here can reach an item a bulk
     /// clean-up is not allowed to touch. The Trash is the single exception, named
     /// by key, because emptying it is the one explicit request this makes.
-    public func plans(enabling groups: Set<Group>) -> Plans {
+    ///
+    /// - Parameter keys: optional items to add, by catalog key. Only keys of
+    ///   ``optional`` count: anything else is dropped, so this cannot be used
+    ///   to reach a cache that refills in minutes, an advice-only item, or
+    ///   the Trash.
+    public func plans(enabling groups: Set<Group>, including keys: Set<String> = []) -> Plans {
         let cacheKeys = Set(bucket(.caches)?.findings.map(\.target.key) ?? [])
 
-        let toTrash: DeletionPlan
+        var toTrash: DeletionPlan
         switch (groups.contains(.caches), groups.contains(.rebuilds)) {
         case (true, true):
             toTrash = DeletionPlan.build(from: findings, selecting: .includingRebuilds, mode: .trash)
@@ -134,6 +156,12 @@ public struct CleanupProposal: Sendable {
             toTrash = DeletionPlan.build(from: findings, selecting: .selfRebuilding, mode: .trash)
         case (false, false):
             toTrash = DeletionPlan(removals: [])
+        }
+
+        let named = keys.intersection(optional.map(\.target.key))
+        if !named.isEmpty {
+            let extra = DeletionPlan.build(from: findings, selecting: .keys(named), mode: .trash)
+            toTrash = DeletionPlan(removals: toTrash.removals + extra.removals)
         }
 
         // Planned even when the Trash is empty now, provided this run is

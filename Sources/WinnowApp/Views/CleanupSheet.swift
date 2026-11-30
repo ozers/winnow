@@ -52,7 +52,12 @@ struct CleanupSheet: View {
 
     private func review(proposal: CleanupProposal, plans: CleanupProposal.Plans) -> some View {
         let enabled = cleanup.enabled
-        let bytes = proposal.bytes(enabling: enabled)
+        let named = cleanup.named
+        let bytes = proposal.bytes(enabling: enabled, including: named)
+        // Small ones are noise here; they are still in the window's list.
+        let offered = proposal.optional
+            .filter { $0.total.reclaimable >= SurveyModel.noiseThreshold }
+            .prefix(5)
         let emptiesTrash = enabled.contains(.trash) && proposal.bucket(.trash) != nil
 
         return VStack(alignment: .leading, spacing: 16) {
@@ -78,6 +83,24 @@ struct CleanupSheet: View {
                 }
             }
 
+            // The things where something is actually lost. Each is its own
+            // switch, each starts off, and each says what goes the moment it
+            // is switched on.
+            if !offered.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Only if you say so")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    ForEach(Array(offered)) { finding in
+                        ItemRow(
+                            finding: finding,
+                            isOn: named.contains(finding.target.key),
+                            toggle: { cleanup.toggleItem(finding.target.key) }
+                        )
+                    }
+                }
+            }
+
             // Without the Trash row there is no way to free the space from
             // here, and the reason is not something to leave under "More…".
             if proposal.bucket(.trash) == nil {
@@ -98,7 +121,7 @@ struct CleanupSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Caches go to the Trash, so they can be put back until it is emptied. Emptying the Trash cannot be undone.")
                     if proposal.undecidedBytes > 0 {
-                        Text("\(ByteFormat.string(proposal.undecidedBytes)) more is in things only you can judge, such as simulator data or virtual devices. Clean Up never touches those; remove them one at a time from the list.")
+                        Text("The items under “Only if you say so” hold data that does not come back. They are never switched on for you.")
                     }
                 }
                 .font(.callout)
@@ -340,13 +363,55 @@ private struct GroupRow: View {
     }
 }
 
+/// One judgement-call item in the review: off until someone turns it on.
+///
+/// Off, it is a name and a size. On, it shows what will be lost — the
+/// sentence appears at the moment it starts to matter, not before.
+private struct ItemRow: View {
+    let finding: Finding
+    let isOn: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    IconTile(symbol: finding.target.symbol, tint: isOn ? .orange : .gray, size: 36)
+                    Text(finding.target.title)
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(ByteFormat.string(finding.total.reclaimable))
+                        .monospacedDigit()
+                        .foregroundStyle(isOn ? .primary : .secondary)
+                    SwitchGlyph(isOn: isOn, tint: .orange)
+                }
+                if isOn {
+                    Label(finding.target.consequence, systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(10)
+            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+        .accessibilityLabel("\(finding.target.title), \(ByteFormat.string(finding.total.reclaimable)), \(isOn ? "on" : "off")")
+    }
+}
+
 /// A switch, drawn.
 struct SwitchGlyph: View {
     let isOn: Bool
+    /// `nil` uses the accent colour.
+    var tint: Color?
 
     var body: some View {
         Capsule()
-            .fill(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
+            .fill(isOn ? (tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.tint)) : AnyShapeStyle(.quaternary))
             .frame(width: 38, height: 22)
             .overlay(alignment: isOn ? .trailing : .leading) {
                 Circle()

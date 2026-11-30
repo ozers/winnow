@@ -53,6 +53,7 @@ enum AppSnapshots {
         // The clean-up sheet's states.
         let proposal = CleanupProposal(findings: findings)
         let defaults = CleanupProposal.defaultGroups
+        var namedFor: [String: Set<String>] = [:]
         var phases: [(String, CleanupModel.Phase, Set<CleanupProposal.Group>)] = [
             ("cleanup-review", .reviewing(proposal, proposal.plans(enabling: defaults)), defaults),
             ("cleanup-review-trash-off", .reviewing(proposal, proposal.plans(enabling: [.caches])), [.caches]),
@@ -65,6 +66,14 @@ enum AppSnapshots {
         let judgementCalls = findings.filter { !$0.isAdviceOnly && $0.total.reclaimable > 0 && $0.target.tier == .userDecision }
         if let wordiest = judgementCalls.max(by: { $0.target.consequence.count < $1.target.consequence.count }) {
             phases.append(("cleanup-confirm-item", .confirming(wordiest), defaults))
+        }
+
+        // The review with the largest judgement call switched on, so its
+        // consequence line is in the picture.
+        if let biggest = proposal.optional.first(where: { $0.total.reclaimable >= SurveyModel.noiseThreshold }) {
+            let key = biggest.target.key
+            phases.append(("cleanup-review-item-on", .reviewing(proposal, proposal.plans(enabling: defaults, including: [key])), defaults))
+            namedFor["cleanup-review-item-on"] = [key]
         }
 
         // The one invented figure in this harness. A process without Full Disk
@@ -80,6 +89,21 @@ enum AppSnapshots {
             withTrash[index].gaps = []
             let synthetic = CleanupProposal(findings: withTrash)
             phases.append(("cleanup-review-SYNTHETIC-trash", .reviewing(synthetic, synthetic.plans(enabling: defaults)), defaults))
+
+            // Likewise for the judgement calls, when this Mac has none big
+            // enough to list: real catalog entries, invented sizes.
+            var withItems = withTrash
+            for (key, bytes) in [("android.avd", Int64(13_650_000_000)), ("simulator.devices", Int64(2_400_000_000))] {
+                guard let index = withItems.firstIndex(where: { $0.target.key == key }) else { continue }
+                var size = ByteTotal()
+                size.reclaimable = bytes
+                withItems[index].located = [(NSHomeDirectory() + "/snapshot-only/\(key)", size)]
+                withItems[index].gaps = []
+            }
+            let items = CleanupProposal(findings: withItems)
+            phases.append(("cleanup-review-SYNTHETIC-items-off", .reviewing(items, items.plans(enabling: defaults)), defaults))
+            phases.append(("cleanup-review-SYNTHETIC-items-on", .reviewing(items, items.plans(enabling: defaults, including: ["android.avd"])), defaults))
+            namedFor["cleanup-review-SYNTHETIC-items-on"] = ["android.avd"]
         }
 
         // A dry run produces a real report shape with nothing removed, which is
@@ -90,7 +114,7 @@ enum AppSnapshots {
         }
         for (name, phase, enabled) in phases {
             render(
-                CleanupSheet(cleanup: CleanupModel(phase: phase, enabled: enabled)),
+                CleanupSheet(cleanup: CleanupModel(phase: phase, enabled: enabled, named: namedFor[name] ?? [])),
                 width: 460,
                 named: name,
                 scheme: .light,

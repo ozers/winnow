@@ -120,9 +120,9 @@ public enum Catalog {
             paths: ["~/.pub-cache"],
             tier: .rebuildCost,
             refill: .whenYouBuild,
-            regeneration: .command("flutter pub get   # or: dart pub cache repair"),
+            regeneration: .command("flutter pub get # or: dart pub cache repair"),
             consequence: """
-                Every Dart and Flutter dependency on the machine is downloaded again on the next                 pub get. Routinely one of the largest items on a Flutter developer's disk and                 missing from most cleaners' lists.
+                Every Dart and Flutter dependency on the machine is downloaded again on the next pub get. Routinely one of the largest items on a Flutter developer's disk and missing from most cleaners' lists.
                 """
         ),
         Target(
@@ -134,7 +134,7 @@ public enum Catalog {
             refill: .whenYouBuild,
             regeneration: .command("flutter precache"),
             consequence: """
-                Holds the prebuilt engine, Dart SDK and per-platform artifacts for your Flutter                 checkout. Builds fail until they are re-downloaded, which is a large download.                 Located from the FLUTTER_ROOT environment variable or the flutter binary on PATH,                 so a Flutter SDK living outside the home folder is still found.
+                Holds the prebuilt engine, Dart SDK and per-platform artifacts for your Flutter checkout. Builds fail until they are re-downloaded, which is a large download. Located from the FLUTTER_ROOT environment variable or the flutter binary on PATH, so a Flutter SDK living outside the home folder is still found.
                 """
         ),
         Target(
@@ -144,9 +144,9 @@ public enum Catalog {
             paths: [],
             tier: .rebuildCost,
             refill: .whenYouBuild,
-            regeneration: .command("flutter clean   # then: flutter build"),
+            regeneration: .command("flutter clean # then: flutter build"),
             consequence: """
-                The build/ and .dart_tool/ directories inside each project. These live with your                 source, so Winnow finds them by scanning rather than at a fixed path, and reports                 them per project instead of cleaning them in bulk.
+                The build/ and .dart_tool/ directories inside each project. These live with your source, so Winnow finds them by scanning rather than at a fixed path, and reports them per project instead of cleaning them in bulk.
                 """
         ),
     ]
@@ -339,7 +339,7 @@ public enum Catalog {
             refill: .staysGone,
             regeneration: .manual("Recreate the device in Android Studio's Device Manager; its installed apps and data are not recoverable."),
             consequence: """
-                Each AVD carries a disk image with whatever you installed and logged into.                 Recreating the device is easy; its contents are gone.
+                Each AVD carries a disk image with whatever you installed and logged into. Recreating the device is easy; its contents are gone.
                 """
         ),
         Target(
@@ -402,7 +402,7 @@ public enum Catalog {
             refill: .whenYouBuild,
             regeneration: .command("pod repo update"),
             consequence: """
-                The podspec index, cloned from git. Re-cloning it is slow but unattended. Separate                 from the download cache, and usually larger.
+                The podspec index, cloned from git. Re-cloning it is slow but unattended. Separate from the download cache, and usually larger.
                 """
         ),
         Target(

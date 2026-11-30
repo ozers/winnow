@@ -100,6 +100,36 @@ import Testing
         }
     }
 
+    @Test("judgement calls are offered by name, and stay out unless named")
+    func optionalItems() throws {
+        try withScratch { root in
+            let proposal = CleanupProposal(findings: try fixture(root))
+            #expect(proposal.optional.map(\.target.key) == ["devices"])
+
+            // Every group on, nothing named: the item is untouched.
+            let all = Set(CleanupProposal.Group.allCases)
+            #expect(!proposal.plans(enabling: all).toTrash.removals.contains { $0.targetKey == "devices" })
+
+            // Named: it goes to the Trash, like everything but the Trash.
+            let named = proposal.plans(enabling: [], including: ["devices"])
+            #expect(named.toTrash.removals.map(\.targetKey) == ["devices"])
+            #expect(named.toTrash.removals.allSatisfy { $0.mode == .trash })
+            #expect(proposal.bytes(enabling: [], including: ["devices"]) == 40 * 1024)
+        }
+    }
+
+    @Test("naming something that is not an optional item does nothing")
+    func namingCannotWiden() throws {
+        try withScratch { root in
+            let proposal = CleanupProposal(findings: try fixture(root))
+            // A cache that refills in minutes, the Trash, a grouped cache and
+            // a key that does not exist.
+            let plans = proposal.plans(enabling: [], including: ["noisy", Catalog.trashKey, "cache", "nonsense"])
+            #expect(plans.isEmpty)
+            #expect(proposal.bytes(enabling: [], including: ["noisy", Catalog.trashKey, "cache"]) == 0)
+        }
+    }
+
     @Test("switching the Trash off leaves it alone")
     func trashOff() throws {
         try withScratch { root in

@@ -65,12 +65,21 @@ final class CleanupModel {
     /// The groups switched on. Reset to the defaults at every review.
     private(set) var enabled: Set<CleanupProposal.Group> = CleanupProposal.defaultGroups
 
+    /// Judgement-call items the user has switched on, by catalog key. Empty at
+    /// every review: these are never on unless someone turned them on.
+    private(set) var named: Set<String> = []
+
     /// The phase is settable only at construction, so the snapshot harness
     /// can stand the sheet up in a given state without any production path
     /// gaining a way to fake one.
-    init(phase: Phase = .idle, enabled: Set<CleanupProposal.Group> = CleanupProposal.defaultGroups) {
+    init(
+        phase: Phase = .idle,
+        enabled: Set<CleanupProposal.Group> = CleanupProposal.defaultGroups,
+        named: Set<String> = []
+    ) {
         self.phase = phase
         self.enabled = enabled
+        self.named = named
     }
 
     /// Called once a clean-up has actually moved something, so the measured
@@ -101,7 +110,10 @@ final class CleanupModel {
             let findings = await Task.detached { TargetSurvey().run() }.value
             let proposal = CleanupProposal(findings: findings)
             self.enabled = CleanupProposal.defaultGroups
-            self.phase = proposal.isEmpty
+            self.named = []
+            // Still worth showing when the groups are empty but there are
+            // judgement calls to offer.
+            self.phase = proposal.isEmpty && proposal.optional.isEmpty
                 ? .nothingToDo
                 : .reviewing(proposal, proposal.plans(enabling: self.enabled))
         }
@@ -116,7 +128,18 @@ final class CleanupModel {
         } else {
             enabled.insert(group)
         }
-        phase = .reviewing(proposal, proposal.plans(enabling: enabled))
+        phase = .reviewing(proposal, proposal.plans(enabling: enabled, including: named))
+    }
+
+    /// Switches one judgement-call item on or off.
+    func toggleItem(_ key: String) {
+        guard case .reviewing(let proposal, _) = phase else { return }
+        if named.contains(key) {
+            named.remove(key)
+        } else {
+            named.insert(key)
+        }
+        phase = .reviewing(proposal, proposal.plans(enabling: enabled, including: named))
     }
 
     func cancel() {

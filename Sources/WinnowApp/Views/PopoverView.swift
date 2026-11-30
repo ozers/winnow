@@ -123,12 +123,11 @@ struct PopoverView: View {
                     .disabled(survey.isScanning || !state.cleanup.isIdle)
                 }
 
-                if proposal.undecidedBytes > 0 {
-                    Button {
-                        state.openWindow(showing: .overview)
-                    } label: {
+                // The same review, where these are switches that start off.
+                if proposal.undecidedBytes >= SurveyModel.noiseThreshold {
+                    Button(action: state.reviewCleanup) {
                         HStack(spacing: 4) {
-                            Text("\(ByteFormat.string(proposal.undecidedBytes)) more needs your say-so")
+                            Text("\(ByteFormat.string(proposal.undecidedBytes)) more if you choose")
                             Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
                         }
                         .font(.callout)
