@@ -28,6 +28,9 @@ public enum RefusalReason: Error, Sendable, Equatable {
     case notADirectory
     /// The directory was there and readable, and had nothing in it to remove.
     case nothingToRemove
+    /// Removing this directory whole would take another catalog target with
+    /// it, and that target was not what the user approved.
+    case holdsOtherTargets([String])
     case failed(errno: Int32)
 
     public var explanation: String {
@@ -46,6 +49,8 @@ public enum RefusalReason: Error, Sendable, Equatable {
             return "expected a directory"
         case .nothingToRemove:
             return "nothing inside to remove"
+        case .holdsOtherTargets(let names):
+            return "holds other items (\(names.sorted().joined(separator: ", "))), so it is not removed whole"
         case .failed(let code):
             return "failed: \(String(cString: strerror(code)))"
         }
@@ -187,7 +192,8 @@ public enum Removal {
     /// existence for the tool that owns it.
     static func detachContents(
         of path: String,
-        expecting identity: Identity
+        expecting identity: Identity,
+        holdingBack held: Set<String> = []
     ) -> Result<ContentsDetachment, RefusalReason> {
         let containerFD = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
         guard containerFD >= 0 else {
@@ -233,6 +239,9 @@ public enum Removal {
             if name == "." || name == ".." { continue }
             // Our own holders, from this run or from one that was interrupted.
             if name.hasPrefix(".winnow-") { continue }
+            // Another target's. Not skipped — skipped means "tried and
+            // failed" — but never ours to take, so never attempted.
+            if held.contains(name) { continue }
             names.append(name)
         }
         closedir(listing)

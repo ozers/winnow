@@ -98,7 +98,7 @@ import Testing
     func residualIsMeasured() throws {
         var ledger = RefillLedger()
         // Ten protected kilobytes stay through the sweep.
-        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _ in self.bytes(10_000) })
+        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _, _ in self.bytes(10_000) })
 
         let seen = try #require(ledger.observation(for: finding(scanned: ["/x": 15_000]), now: t0 + 600))
         #expect(seen.returned == 5_000)
@@ -108,23 +108,23 @@ import Testing
     @Test("an unreadable baseline records nothing rather than assuming zero")
     func unreadableBaseline() {
         var ledger = RefillLedger()
-        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _ in nil })
+        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _, _ in nil })
         #expect(ledger.entries.isEmpty)
     }
 
     @Test("a sweep that moved nothing, or did not run, leaves no reading")
     func nothingToMeasureAgainst() {
         var ledger = RefillLedger()
-        ledger.record(report([("/x", 0)]), at: t0, scan: { _ in self.bytes(0) })
-        ledger.record(report([("/y", 5_000)], dryRun: true), at: t0, scan: { _ in self.bytes(0) })
+        ledger.record(report([("/x", 0)]), at: t0, scan: { _, _ in self.bytes(0) })
+        ledger.record(report([("/y", 5_000)], dryRun: true), at: t0, scan: { _, _ in self.bytes(0) })
         #expect(ledger.entries.isEmpty)
     }
 
     @Test("sweeping a path again drops its old baseline even when nothing new is recorded")
     func staleBaselineIsDropped() {
         var ledger = RefillLedger()
-        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _ in self.bytes(0) })
-        ledger.record(report([("/x", 100_000)]), at: t0 + 3_600, scan: { _ in nil })
+        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _, _ in self.bytes(0) })
+        ledger.record(report([("/x", 100_000)]), at: t0 + 3_600, scan: { _, _ in nil })
         #expect(ledger.entries.isEmpty)
     }
 
@@ -133,7 +133,7 @@ import Testing
     @Test("no reading in the first minute, and none against a clock moved back")
     func tooSoon() {
         var ledger = RefillLedger()
-        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _ in self.bytes(0) })
+        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _, _ in self.bytes(0) })
         let found = finding(scanned: ["/x": 50_000])
 
         #expect(ledger.observation(for: found, now: t0 + 30) == nil)
@@ -144,7 +144,7 @@ import Testing
     @Test("a path the survey could not read voids the reading instead of counting as empty")
     func unreadableNow() {
         var ledger = RefillLedger()
-        ledger.record(report([("/x", 100_000), ("/y", 100_000)]), at: t0, scan: { _ in self.bytes(0) })
+        ledger.record(report([("/x", 100_000), ("/y", 100_000)]), at: t0, scan: { _, _ in self.bytes(0) })
 
         // /y is missing from what the survey could read.
         let partial = Finding(
@@ -159,7 +159,7 @@ import Testing
     @Test("a folder emptied by hand cannot cancel out one that refilled")
     func perPathReturn() throws {
         var ledger = RefillLedger()
-        ledger.record(report([("/x", 100_000), ("/y", 100_000)]), at: t0, scan: { path in
+        ledger.record(report([("/x", 100_000), ("/y", 100_000)]), at: t0, scan: { path, _ in
             self.bytes(path == "/x" ? 40_000 : 0)
         })
         // /x lost its residual, /y refilled 30 KB.
@@ -171,8 +171,8 @@ import Testing
     @Test("only the latest sweep of a target is read")
     func latestSweepOnly() throws {
         var ledger = RefillLedger()
-        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _ in self.bytes(0) })
-        ledger.record(report([("/y", 20_000)]), at: t0 + 3_600, scan: { _ in self.bytes(0) })
+        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _, _ in self.bytes(0) })
+        ledger.record(report([("/y", 20_000)]), at: t0 + 3_600, scan: { _, _ in self.bytes(0) })
 
         let seen = try #require(ledger.observation(
             for: finding(scanned: ["/x": 90_000, "/y": 5_000]),
@@ -186,7 +186,7 @@ import Testing
     @Test("another target's sweep is not this target's reading")
     func keyedByTarget() {
         var ledger = RefillLedger()
-        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _ in self.bytes(0) })
+        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _, _ in self.bytes(0) })
         #expect(ledger.observation(for: finding("other.cache", scanned: ["/x": 50_000]), now: t0 + 600) == nil)
     }
 
@@ -222,9 +222,14 @@ import Testing
         let url = dir.appendingPathComponent("nested/refill-ledger.json")
 
         var ledger = RefillLedger()
-        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _ in self.bytes(1_000) })
+        ledger.record(report([("/x", 100_000)]), at: t0, scan: { _, _ in self.bytes(1_000) })
         try ledger.save(to: url)
         #expect(RefillLedger.load(from: url) == ledger)
+
+        // A ledger from before the measure changed: no schema field.
+        try Data(#"{"entries":{"/x":{"moved":1,"path":"/x","residual":0,"sweptAt":"2026-11-30T13:00:37Z","targetKey":"k"}}}"#.utf8)
+            .write(to: url)
+        #expect(RefillLedger.load(from: url).entries.isEmpty)
 
         try Data("{ not json".utf8).write(to: url)
         #expect(RefillLedger.load(from: url).entries.isEmpty)

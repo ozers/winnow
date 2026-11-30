@@ -233,9 +233,15 @@ public struct DeletionEngine: Sendable {
         // renamed itself. That is not a refinement: macOS carries an
         // `everyone deny delete` ACL on `~/Library/Caches` and friends, so
         // renaming those directories cannot succeed at any privilege level.
+        // Entries that belong to another target stay put, whether or not that
+        // target is in this plan. Derived from the engine's own catalog, like
+        // the allowlist, and by the same rule the survey measured with, so the
+        // figure the user approved is the one that moves.
+        let held = CatalogAccess.heldBack(under: removal.path, in: catalog, excluding: removal.targetKey)
+
         let staging: String
         if removal.preservesContainer {
-            switch Removal.detachContents(of: removal.path, expecting: removal.identity) {
+            switch Removal.detachContents(of: removal.path, expecting: removal.identity, holdingBack: held) {
             case .success(let detachment):
                 staging = detachment.stagingPath
                 skipped = detachment.skipped
@@ -249,6 +255,13 @@ public struct DeletionEngine: Sendable {
                 return .refused(reason)
             }
         } else {
+            // A whole-directory removal cannot leave a child behind, so it
+            // does not happen at all. The catalog has no such target today,
+            // and a test keeps it that way; this is the engine not relying on
+            // the test.
+            guard held.isEmpty else {
+                return .refused(.holdsOtherTargets(Array(held)))
+            }
             switch Removal.detach(path: removal.path, expecting: removal.identity) {
             case .success(let path): staging = path
             case .failure(let reason): return .refused(reason)

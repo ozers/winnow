@@ -87,6 +87,14 @@ public struct RefillLedger: Sendable, Equatable, Codable {
     /// Keyed by path.
     public private(set) var entries: [String: Entry]
 
+    /// How baselines were measured. A baseline only compares with a reading
+    /// taken the same way, so when the measure changes, older entries are
+    /// dropped on load rather than compared across it.
+    ///
+    /// 2: a container's own bytes, without entries other targets own.
+    public private(set) var schema: Int = Self.currentSchema
+    static let currentSchema = 2
+
     /// Readings younger than this say nothing. A survey that runs straight
     /// after a sweep — the app refreshes its list the moment one finishes —
     /// would otherwise report "nothing back after 1 minute" for every cache
@@ -106,7 +114,7 @@ public struct RefillLedger: Sendable, Equatable, Codable {
     public mutating func record(
         _ report: DeletionReport,
         at date: Date = .now,
-        scan: (String) -> ByteTotal? = TargetSurvey.scanAsSurveyed
+        scan: (_ path: String, _ targetKey: String) -> ByteTotal? = { TargetSurvey.scanAsSurveyed($0, for: $1) }
     ) {
         guard !report.wasDryRun else { return }
         for outcome in report.removed {
@@ -117,7 +125,7 @@ public struct RefillLedger: Sendable, Equatable, Codable {
             guard outcome.movedBytes > 0 else { continue }
             // No baseline we could read means no reading later, rather than a
             // reading against an assumed zero.
-            guard let residual = scan(outcome.path) else { continue }
+            guard let residual = scan(outcome.path, outcome.targetKey) else { continue }
             entries[outcome.path] = Entry(
                 targetKey: outcome.targetKey,
                 path: outcome.path,
@@ -171,8 +179,11 @@ public struct RefillLedger: Sendable, Equatable, Codable {
     /// costs the readings it held and nothing else: no observation is better
     /// than one against a baseline that could not be read back.
     public static func load(from url: URL = defaultURL) -> RefillLedger {
-        guard let data = try? Data(contentsOf: url) else { return RefillLedger() }
-        return (try? decoder.decode(RefillLedger.self, from: data)) ?? RefillLedger()
+        guard let data = try? Data(contentsOf: url),
+              let ledger = try? decoder.decode(RefillLedger.self, from: data),
+              ledger.schema == currentSchema
+        else { return RefillLedger() }
+        return ledger
     }
 
     public func save(to url: URL = defaultURL) throws {

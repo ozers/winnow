@@ -27,6 +27,14 @@ public struct PlannedRemoval: Sendable, Equatable {
     }
 }
 
+extension PlannedRemoval {
+    /// Entries this removal will leave in place because other targets own
+    /// them, so a front end can say so next to the figure.
+    public func heldBack(in catalog: [Target] = Catalog.targets) -> Set<String> {
+        CatalogAccess.heldBack(under: path, in: catalog, excluding: targetKey)
+    }
+}
+
 /// A set of removals, and nothing else.
 ///
 /// The plan is the only thing the engine will act on, and it is built here
@@ -167,6 +175,42 @@ enum CatalogAccess {
 
     static func isPermittedException(_ path: String) -> Bool {
         TargetSurvey.isCacheException(path)
+    }
+
+    /// Names directly inside `container` that belong to some other target:
+    /// the entry is that target's path, or holds it.
+    ///
+    /// Emptying a container used to take everything in it. `~/Library/Caches`
+    /// holds fourteen other catalog targets — Chrome's cache, Homebrew's
+    /// downloads, SwiftPM's — some of which cost a rebuild, so sweeping
+    /// "Application caches" by name reached targets nobody named, at tiers
+    /// nobody approved, while the plan showed a figure that left their bytes
+    /// out. Holding these back means each target sweeps its own bytes and
+    /// nothing else, and the survey measures exactly what the sweep will take.
+    ///
+    /// The whole top-level entry is held, not just the nested path inside it:
+    /// `Google` stays because `Google/Chrome` is a target. What else `Google`
+    /// holds is then swept by nobody, and counted by nobody either.
+    static func heldBack(under container: String, in catalog: [Target], excluding key: String) -> Set<String> {
+        let prefix = container + "/"
+        var held: Set<String> = []
+        for target in catalog where target.key != key {
+            for pattern in target.paths {
+                for path in TargetSurvey.expand(pattern) where path.hasPrefix(prefix) {
+                    let rest = path.dropFirst(prefix.count)
+                    guard let first = rest.split(separator: "/").first else { continue }
+                    // Only what is there. A name that does not exist holds
+                    // nothing back, and listing it would tell the user Winnow
+                    // is leaving a Firefox cache alone on a Mac without one.
+                    let entry = prefix + first
+                    var info = stat()
+                    if lstat(entry, &info) == 0 {
+                        held.insert(String(first))
+                    }
+                }
+            }
+        }
+        return held
     }
 
     /// Every path the given catalog can legitimately produce on this machine.

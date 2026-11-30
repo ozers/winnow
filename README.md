@@ -128,8 +128,10 @@ is not active on a stock boot volume. Given the choice, Winnow understates.
 
 Targets that sit inside one another are counted once. `~/Library/Caches` is a
 target, and so are Chrome's cache and Homebrew's downloads inside it; summed
-naively that reports about a gigabyte that only exists once, so the enclosing
-target gives up the bytes its nested siblings already account for.
+naively that reports about a gigabyte that only exists once. So the enclosing
+target is measured without the entries its nested siblings own — the whole
+top-level entry, `Google` for `Google/Chrome` — which is also exactly what a
+sweep of it leaves alone.
 
 Hard links are counted once per inode, because deleting one of several links
 frees nothing. Places the scan could not read are reported as gaps, not silently
@@ -166,6 +168,13 @@ somewhere that matters.
   a private name, so a swap at the original path cannot redirect the deletion.
 - **The catalog is the allowlist**, recomputed by the engine rather than taken
   from the plan, so a hand-built removal cannot smuggle in a path.
+- **Each target sweeps its own bytes.** `~/Library/Caches` is a target, and so
+  are Chrome's cache, Homebrew's downloads and SwiftPM's cache inside it.
+  Emptying the container leaves every entry another target owns in place,
+  whether or not that target is in the plan, and the plan says which. Before
+  this, `--only user.caches` showed 7,6 MB and moved 280 MB, rebuild-cost
+  caches included. The survey measures a container by the same rule, so the
+  figure you approve is the figure that moves.
 - **Deepest paths first**, because the catalog overlaps and the specific entry
   should be the one that accounts for its own bytes.
 - Directories that tools assume exist are **put back empty**, with their

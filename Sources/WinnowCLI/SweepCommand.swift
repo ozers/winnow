@@ -125,9 +125,17 @@ struct Sweep: ParsableCommand {
             let size = Format.padLeft(Format.bytes(removal.measured.reclaimable), 9)
             let note = removal.preservesContainer ? " (contents only)" : ""
             print("  \(size)  \((removal.path as NSString).abbreviatingWithTildeInPath)\(note)")
+            // Said next to the figure, because "Application caches" reads as
+            // all of ~/Library/Caches and it is not.
+            let held = removal.heldBack().sorted()
+            if !held.isEmpty {
+                let shown = held.prefix(4).joined(separator: ", ")
+                let more = held.count > 4 ? " and \(held.count - 4) more" : ""
+                print(Format.styled("             leaves \(shown)\(more) in place: those are other items", Format.dim))
+            }
         }
         print("")
-        print("\(Format.styled(Format.bytes(plan.totalMeasured), Format.bold)) across \(plan.removals.count) locations.")
+        print("\(Format.styled(Format.bytes(plan.totalMeasured), Format.bold)) across \(plan.removals.count) location\(plan.removals.count == 1 ? "" : "s").")
     }
 
     private func printReport(_ report: DeletionReport, mode: RemovalMode) {

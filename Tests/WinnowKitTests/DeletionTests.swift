@@ -493,6 +493,9 @@ import Testing
         #expect(report.removed.count == 2, "both entries should report a real removal")
         #expect(report.refused.isEmpty, "nothing should be reported as already gone")
         #expect(FileManager.default.fileExists(atPath: caches))
-        #expect(try FileManager.default.contentsOfDirectory(atPath: caches).isEmpty)
+        // The inner target keeps its own folder, as its own rule says, and the
+        // container does not take it: it is another target's to empty.
+        #expect(try FileManager.default.contentsOfDirectory(atPath: caches) == ["Chrome"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: inner).isEmpty)
     }
 }
