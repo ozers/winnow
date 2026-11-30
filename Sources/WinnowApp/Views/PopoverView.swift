@@ -42,13 +42,14 @@ struct PopoverView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(space.volumeName)
                             .font(.headline)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                         Text("\(ByteFormat.string(space.used)) of \(ByteFormat.string(space.total)) used")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            .minimumScaleFactor(0.7)
                     }
-                    .layoutPriority(1)
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(ByteFormat.string(space.strictlyFree))
@@ -59,6 +60,11 @@ struct PopoverView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    // The figure is the one thing in this row that must never
+                    // be cut: "31,42…" is not a number. The name and the
+                    // used-of-total line give way instead.
+                    .fixedSize()
+                    .layoutPriority(1)
                 }
                 ShareBar(fraction: Double(space.used) / Double(max(space.total, 1)), tint: tint)
             }
