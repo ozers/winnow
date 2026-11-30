@@ -1,0 +1,94 @@
+import Foundation
+
+/// How much it costs you to get something back after deleting it.
+///
+/// Every competing tool ships a risk label of some kind. A label alone still
+/// leaves the user guessing, which is why they end up deleting nothing. Winnow
+/// pairs the tier with ``Target/regeneration`` — the actual command that
+/// restores the thing — because what stops people is not knowing the risk, it
+/// is not knowing the way back.
+public enum Tier: Int, Sendable, Comparable, CaseIterable {
+    /// The tool that made it remakes it on its own, without being asked.
+    case regenerating = 0
+    /// Comes back, but you pay in time or bandwidth the next time you build.
+    case rebuildCost = 1
+    /// Needs a deliberate command, and the result may not be identical.
+    case explicit = 2
+    /// Contains things only the user can judge. Never auto-selected.
+    case userDecision = 3
+
+    public static func < (lhs: Tier, rhs: Tier) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    public var label: String {
+        switch self {
+        case .regenerating: return "rebuilds itself"
+        case .rebuildCost: return "costs a rebuild"
+        case .explicit: return "needs a command"
+        case .userDecision: return "your call"
+        }
+    }
+}
+
+/// How the deleted thing comes back.
+public enum Regeneration: Sendable {
+    /// No action needed; the owning tool notices and recreates it.
+    case automatic(detail: String)
+    /// Run this to restore it.
+    case command(String)
+    /// Cannot be scripted; describes what the user has to do.
+    case manual(String)
+    /// Gone for good. Used only for tier ``Tier/userDecision`` items.
+    case none
+
+    public var advice: String {
+        switch self {
+        case .automatic(let detail): return "comes back by itself — \(detail)"
+        case .command(let command): return "restore with: \(command)"
+        case .manual(let detail): return detail
+        case .none: return "not recoverable once deleted"
+        }
+    }
+}
+
+/// One cleanable thing, described well enough that a user can decide without
+/// searching the web.
+public struct Target: Sendable, Identifiable {
+    public var id: String { key }
+
+    public var key: String
+    public var title: String
+    /// The tool that created it. Shown verbatim, because "who put this here"
+    /// is the first thing anyone asks about a folder they do not recognise.
+    public var producer: String
+    /// Paths to measure. A single `*` component is expanded one level deep;
+    /// anything more clever is deliberately not supported, so a rule can never
+    /// quietly widen its own reach.
+    public var paths: [String]
+    public var tier: Tier
+    public var regeneration: Regeneration
+    /// What the user will notice after it is gone.
+    public var consequence: String
+    /// Deletes the directory's contents but keeps the directory itself, for
+    /// tools that assume their cache folder exists.
+    public var preservesContainer: Bool
+
+    public init(
+        key: String,
+        title: String,
+        producer: String,
+        paths: [String],
+        tier: Tier,
+        regeneration: Regeneration,
+        consequence: String,
+        preservesContainer: Bool = true
+    ) {
+        self.key = key
+        self.title = title
+        self.producer = producer
+        self.paths = paths
+        self.tier = tier
+        self.regeneration = regeneration
+        self.consequence = consequence
+        self.preservesContainer = preservesContainer
+    }
+}

@@ -1,0 +1,124 @@
+# Winnow
+
+A macOS disk tool that tells you what deleting something would **actually** free.
+
+Most disk cleaners report `du`-style sizes. On APFS those sizes are wrong, and
+wrong in the direction that makes the tool look good: clones get counted twice,
+sparse files are reported at their claimed size instead of their real one, and
+space trapped in a snapshot is reported as yours. That is why "free 40 GB" so
+often returns 3 GB.
+
+Winnow reads `ATTR_CMNEXT_PRIVATESIZE`, documented by `getattrlist(2)` as *"the
+number of bytes that are not trapped inside a clone or snapshot, and which would
+be freed immediately if the file were deleted."* When the honest number and the
+flattering number disagree, Winnow shows the honest one and explains the gap.
+
+Free, MIT licensed, no account, no telemetry, nothing leaves your Mac.
+
+## Status
+
+Early. The scan engine and CLI work and are tested. The menu-bar app is next.
+
+## Install
+
+```
+git clone https://github.com/ozers/winnow
+cd winnow
+swift build -c release
+./.build/release/winnow
+```
+
+Requires macOS 14 or later.
+
+## Use
+
+```
+winnow space      # free space, in the three different senses macOS means it
+winnow targets    # measure known developer caches and build products
+winnow scan PATH  # total any directory tree
+```
+
+`winnow targets --explain` adds, for every item: which tool created it, what you
+will notice once it is gone, and the command that brings it back.
+
+Nothing in the CLI deletes anything yet. When deletion lands it will default to
+the Trash, and the items that only a tool's own command can safely remove —
+Docker's disk image, orphaned simulator runtimes — will stay advice rather than
+becoming something Winnow does behind that tool's back.
+
+### What it looks like
+
+```
+ 13,65 GB  [yours]   Android virtual devices
+  2,78 GB  [rebuild] Flutter SDK engine artifacts
+  1,59 GB  [rebuild] Dart package cache
+  1,08 GB  [safe]    Application caches
+    557 MB [rebuild] Puppeteer browser builds
+
+21,59 GB would be freed immediately across 11 items.
+
+Only their own tools can clear these safely:
+  Unused Docker images, containers and build cache
+    restore with: docker system prune
+
+13 location(s) could not be read, so the total above is a floor.
+```
+
+## Why the numbers can be trusted
+
+Three things are measured per file, and all three are kept:
+
+| | what it is | when it lies |
+|---|---|---|
+| logical | what the file claims to be | sparse files — a 64 GB `Docker.raw` holding 3 GB |
+| allocated | what it occupies on disk | clones — every copy reports the full size |
+| **reclaimable** | what deleting it frees | it is a floor, never an overstatement |
+
+`reclaimable` is deliberately a floor. `PRIVATESIZE` answers "what frees if *this
+one file* goes", so two clones of the same 8 MB each report zero — deleting
+either alone really does free nothing. Deleting both frees the 8 MB, and the sum
+still reads zero. Resolving that needs `ATTR_CMNEXT_CLONEID`, and clone tracking
+is not active on a stock boot volume. Given the choice, Winnow understates.
+
+Hard links are counted once per inode, because deleting one of several links
+frees nothing. Places the scan could not read are reported as gaps, not silently
+dropped, so a total is either exact or openly labelled a floor.
+
+## Safety
+
+- A floor of never-deleted paths — Documents, Desktop, Photos, Mail, Keychains,
+  iCloud Drive, `.ssh`, `.gnupg`, `.aws` — that no catalog rule can reach past.
+  A test asserts the catalog stays inside it.
+- Glob patterns accept at most one `*`. Anything cleverer is refused rather than
+  interpreted, so a rule cannot quietly widen its own reach.
+- Scanning never follows symlinks and never crosses into another volume, which
+  is the usual reason a home-grown analyzer reports a disk at twice its size.
+- Tools that keep their own bookkeeping — Docker, `simctl`, `go`, `pub` — get
+  their command reported instead of having their folders deleted underneath them.
+
+## Not in the Mac App Store
+
+It cannot be. The App Sandbox forbids reading `~/Library`, `~/.gradle` or
+`~/.pub-cache`, and forbids running `xcrun`, `docker` or `flutter` on your
+behalf. Full Disk Access does not change that — granting it to a sandboxed app
+does not bypass sandbox checks. Winnow will ship as a Developer ID signed,
+notarized download.
+
+## Design
+
+```
+WinnowKit
+  Scan/      getattrlistbulk enumeration, parallel tree walk
+  Model/     byte totals that carry their own uncertainty
+  Catalog/   what is cleanable, what it costs, how it comes back
+  Safety/    the floor
+WinnowCLI    the command-line front end
+```
+
+The engine is a library on purpose. The CLI and the menu-bar app are two views
+over one scanner, so the app cannot drift from what the CLI reports, and the
+engine stays usable from a Makefile or CI.
+
+## Licence
+
+MIT.
