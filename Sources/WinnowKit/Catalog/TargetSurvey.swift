@@ -119,7 +119,7 @@ public struct TargetSurvey: Sendable {
         "~/Library/Application Support/Code/CachedExtensionVSIXs",
     ]
 
-    private static func isCacheException(_ path: String) -> Bool {
+    static func isCacheException(_ path: String) -> Bool {
         cacheExceptions.contains { ProtectedPaths.expand($0) == path }
     }
 

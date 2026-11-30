@@ -1,0 +1,160 @@
+import CryptoKit
+import Foundation
+
+/// One removal, fixed at the moment the plan was built.
+public struct PlannedRemoval: Sendable, Equatable {
+    public var targetKey: String
+    public var path: String
+    /// What was at the path when it was measured. Rechecked before anything is
+    /// touched; a mismatch cancels this removal rather than the whole plan.
+    public var identity: Removal.Identity
+    public var measured: ByteTotal
+    public var mode: RemovalMode
+    /// Empty the directory but put it back, for tools that assume theirs
+    /// exists.
+    public var preservesContainer: Bool
+
+    /// The line this removal contributes to the plan's digest.
+    var digestLine: String {
+        [
+            targetKey,
+            path,
+            String(identity.inode),
+            String(identity.device),
+            mode.rawValue,
+            preservesContainer ? "keep" : "remove",
+        ].joined(separator: "\u{1}")
+    }
+}
+
+/// A set of removals, and nothing else.
+///
+/// The plan is the only thing the engine will act on, and it is built here
+/// rather than assembled by a caller, so there is one place where "may this be
+/// deleted" is decided.
+public struct DeletionPlan: Sendable {
+    public var removals: [PlannedRemoval]
+    public var createdAt: Date
+
+    /// Fingerprint of exactly these removals.
+    ///
+    /// The engine will not run a plan unless the caller passes back the digest
+    /// it saw. That makes "the user approved this" mean a specific list of
+    /// paths, not a general intention — a UI cannot show one plan, rescan, and
+    /// execute a different one against the same click.
+    public let digest: String
+
+    public init(removals: [PlannedRemoval], createdAt: Date = .now) {
+        self.removals = removals
+        self.createdAt = createdAt
+        self.digest = Self.digest(of: removals)
+    }
+
+    static func digest(of removals: [PlannedRemoval]) -> String {
+        let canonical = removals
+            .map(\.digestLine)
+            .sorted()
+            .joined(separator: "\n")
+        let hash = SHA256.hash(data: Data(canonical.utf8))
+        return hash.map { String(format: "%02x", $0) }.joined()
+    }
+
+    public var totalMeasured: Int64 {
+        removals.reduce(0) { $0 + $1.measured.reclaimable }
+    }
+
+    public var isEmpty: Bool { removals.isEmpty }
+}
+
+extension DeletionPlan {
+
+    /// Which findings a bulk sweep is allowed to touch without being told
+    /// individually.
+    public enum Selection: Sendable {
+        /// Only things their own tool rebuilds unprompted. The one set that is
+        /// safe to offer as a single button.
+        case selfRebuilding
+        /// Also things that come back at the cost of a rebuild.
+        case includingRebuilds
+        /// Exactly these catalog keys, whatever their tier. The only way to
+        /// reach ``Tier/explicit`` and ``Tier/userDecision`` items, because a
+        /// sweep must never quietly wipe simulator data or a set of Android
+        /// virtual devices.
+        case keys(Set<String>)
+
+        func admits(_ finding: Finding) -> Bool {
+            switch self {
+            case .selfRebuilding:
+                return finding.target.tier == .regenerating
+            case .includingRebuilds:
+                return finding.target.tier <= .rebuildCost
+            case .keys(let keys):
+                return keys.contains(finding.target.key)
+            }
+        }
+    }
+
+    /// Builds a plan from measured findings.
+    ///
+    /// Everything that could disqualify a path is checked here *and* again in
+    /// the engine. Duplicated on purpose: this pass gives the user an honest
+    /// list to look at, and the engine's pass is what actually protects them,
+    /// because the disk can change in between.
+    public static func build(
+        from findings: [Finding],
+        selecting selection: Selection,
+        mode: RemovalMode
+    ) -> DeletionPlan {
+        var removals: [PlannedRemoval] = []
+
+        for finding in findings {
+            // Nothing Winnow can remove itself: these exist to hand the user a
+            // command, and running tools' cleanup for them is out of scope.
+            guard !finding.isAdviceOnly else { continue }
+            guard selection.admits(finding) else { continue }
+
+            for located in finding.located {
+                guard located.total.reclaimable > 0 else { continue }
+                guard !ProtectedPaths.isDeletionBlocked(located.path)
+                    || CatalogAccess.isPermittedException(located.path) else { continue }
+                guard let identity = Removal.identity(of: located.path) else { continue }
+                guard !identity.isSymlink else { continue }
+
+                removals.append(PlannedRemoval(
+                    targetKey: finding.target.key,
+                    path: located.path,
+                    identity: identity,
+                    measured: located.total,
+                    mode: mode,
+                    preservesContainer: finding.target.preservesContainer && identity.isDirectory
+                ))
+            }
+        }
+
+        return DeletionPlan(removals: removals)
+    }
+}
+
+/// Answers "is this path something the catalog actually covers".
+///
+/// The engine consults this rather than trusting the plan it was handed, so a
+/// caller cannot smuggle in a path by constructing a `PlannedRemoval` itself.
+enum CatalogAccess {
+
+    static func isPermittedException(_ path: String) -> Bool {
+        TargetSurvey.isCacheException(path)
+    }
+
+    /// Every path the given catalog can legitimately produce on this machine.
+    static func permittedPaths(in catalog: [Target]) -> Set<String> {
+        var paths: Set<String> = []
+        for target in catalog {
+            for pattern in target.paths {
+                for expanded in TargetSurvey.expand(pattern) where !expanded.isEmpty {
+                    paths.insert(expanded)
+                }
+            }
+        }
+        return paths
+    }
+}

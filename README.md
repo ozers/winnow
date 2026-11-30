@@ -17,8 +17,9 @@ Free, MIT licensed, no account, no telemetry, nothing leaves your Mac.
 
 ## Status
 
-Early. The scan engine, the CLI and the menu-bar app work and are tested.
-Nothing deletes anything yet — that is next.
+Early. The scan engine, the CLI, the menu-bar app and the removal engine work
+and are tested. The app can measure but not yet sweep — removal is reachable
+from the CLI only.
 
 ## Install
 
@@ -57,15 +58,16 @@ Winnow does not touch them itself.
 winnow space      # free space, in the three different senses macOS means it
 winnow targets    # measure known developer caches and build products
 winnow scan PATH  # total any directory tree
+winnow sweep      # preview a removal; --apply carries it out
 ```
 
 `winnow targets --explain` adds, for every item: which tool created it, what you
 will notice once it is gone, and the command that brings it back.
 
-Nothing in the CLI deletes anything yet. When deletion lands it will default to
-the Trash, and the items that only a tool's own command can safely remove —
-Docker's disk image, orphaned simulator runtimes — will stay advice rather than
-becoming something Winnow does behind that tool's back.
+`winnow sweep` previews by default and touches nothing until `--apply`. It
+moves things to the Trash unless you ask for `--permanent`. Items that only a
+tool's own command can safely remove — Docker's disk image, orphaned simulator
+runtimes — stay advice; Winnow will not go behind a tool's bookkeeping.
 
 ### What it looks like
 
@@ -109,6 +111,47 @@ target gives up the bytes its nested siblings already account for.
 Hard links are counted once per inode, because deleting one of several links
 frees nothing. Places the scan could not read are reported as gaps, not silently
 dropped, so a total is either exact or openly labelled a floor.
+
+## Removing things
+
+```
+winnow sweep                     # preview; only things that rebuild themselves
+winnow sweep --include-rebuilds  # also things that cost a rebuild
+winnow sweep --only KEY,KEY      # exactly these (see --list-keys)
+winnow sweep --apply             # carry it out, to the Trash
+winnow sweep --apply --permanent # carry it out, unlinked
+```
+
+A bulk sweep reaches only things their own tool rebuilds unprompted. Anything
+that needs a command, or that only you can judge — simulator device data,
+Android virtual devices — has to be named with `--only`. There is no flag that
+sweeps everything.
+
+The removal itself is written around one assumption: the disk changes between
+measuring it and acting on it. Scans take seconds, and in that window a build
+finishes, a tool recreates a cache, or a path becomes a symlink pointing
+somewhere that matters.
+
+- **Approval is bound to an exact plan.** The engine will not run unless the
+  caller hands back the digest of the plan it showed. A UI cannot display one
+  list, rescan, and execute a different one against the same click.
+- **Identity is rechecked, then frozen.** Every path's inode is captured when
+  the plan is built and verified through a `O_NOFOLLOW` handle on its parent
+  immediately before anything happens. A mismatch cancels that one removal.
+- **Detach, then delete.** The object is first renamed aside with `renameat`
+  against that same verified descriptor. After that it is reachable only under
+  a private name, so a swap at the original path cannot redirect the deletion.
+- **The catalog is the allowlist**, recomputed by the engine rather than taken
+  from the plan, so a hand-built removal cannot smuggle in a path.
+- **Deepest paths first**, because the catalog overlaps and the specific entry
+  should be the one that accounts for its own bytes.
+- Directories that tools assume exist are **put back empty**, with their
+  original permissions, before the slow deletion of their contents begins.
+
+Afterwards Winnow reports what the volume actually did, not what it intended.
+If you trashed things it says plainly that nothing is free yet. If you unlinked
+them and the volume disagrees with the estimate, it says so and explains that a
+running process is probably still holding files open.
 
 ## Safety
 

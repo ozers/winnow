@@ -13,10 +13,10 @@ struct Winnow: ParsableCommand {
         would be freed immediately. Tools that report du-style sizes overstate \
         APFS disks, sometimes by a lot.
 
-        This command never deletes anything.
+        Only `winnow sweep` removes anything, and it previews by default.
         """,
         version: "0.1.0",
-        subcommands: [Space.self, Targets.self, Scan.self],
+        subcommands: [Space.self, Targets.self, Scan.self, Sweep.self],
         defaultSubcommand: Targets.self
     )
 }
