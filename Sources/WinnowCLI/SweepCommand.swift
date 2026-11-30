@@ -186,8 +186,13 @@ struct Sweep: ParsableCommand {
             }
         }
 
-        // The honest part: what the volume says, versus what we expected.
-        if let observed = report.observedFreeChange {
+        // Said in words. "Zero KB is now in the Trash" is technically true and
+        // reads like a figure, when what happened is that nothing moved.
+        if report.removed.isEmpty {
+            print("")
+            print(Format.styled("Nothing was moved.", Format.bold))
+        } else if let observed = report.observedFreeChange {
+            // The honest part: what the volume says, versus what we expected.
             print("")
             if mode == .trash {
                 print("\(Format.bytes(report.trashedBytes)) is now in the Trash.")
