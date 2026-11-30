@@ -117,6 +117,14 @@ struct Sweep: ParsableCommand {
             print(Format.styled("Removed \(report.removed.count) of \(report.outcomes.count) locations.", Format.bold))
         }
 
+        // Where each thing went. Without this the only way to find a trashed
+        // item is to go looking, and on a Mac where the Trash itself needs
+        // Full Disk Access to list, that is a bad position to leave someone in.
+        for outcome in report.removed {
+            guard case .removed(.trash, let url) = outcome.result, let url else { continue }
+            print("  \(Format.styled("in the Trash:", Format.dim)) \(url.lastPathComponent)")
+        }
+
         for outcome in report.refused {
             guard case .refused(let reason) = outcome.result else { continue }
             print("  skipped  \((outcome.path as NSString).abbreviatingWithTildeInPath) — \(reason.explanation)")

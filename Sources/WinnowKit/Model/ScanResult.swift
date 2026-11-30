@@ -140,4 +140,13 @@ public struct ScanResult: Sendable {
     public var actionableGaps: [Gap] {
         gaps.filter { $0.reason == .permissionDenied }
     }
+
+    /// True when the scan could not get into the directory it was pointed at.
+    ///
+    /// Worth its own flag because the totals are then zero, and a zero is the
+    /// most confidently wrong thing a disk tool can print. "Nothing here" and
+    /// "I was not allowed to look" have to read differently.
+    public var rootWasUnreadable: Bool {
+        gaps.contains { $0.path == root.path && $0.reason == .permissionDenied }
+    }
 }

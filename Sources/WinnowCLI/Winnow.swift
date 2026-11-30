@@ -163,6 +163,15 @@ struct Scan: ParsableCommand {
 
         print("")
         print(Format.styled(result.root.path, Format.bold))
+
+        if result.rootWasUnreadable {
+            print("  \(Format.styled("Could not be read.", Format.bold)) macOS protects this location.")
+            print("  This is not an empty folder — Winnow was not allowed to look inside.")
+            print("  Grant Full Disk Access in System Settings → Privacy & Security.")
+            print("")
+            return
+        }
+
         print("  \(Format.bytes(result.total.reclaimable)) would be freed immediately")
         print("  \(Format.bytes(result.total.allocated)) occupied on disk")
         print("  \(Format.bytes(result.total.logical)) claimed by the files")

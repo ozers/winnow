@@ -222,3 +222,41 @@ import Testing
         #expect(sum == 700)
     }
 }
+
+@Suite struct UnreadableRootTests {
+
+    @Test("an unreadable directory is reported as unreadable, not as empty")
+    func unreadableRootIsNotReportedAsZero() throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("winnow-perm-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: base.path)
+            try? FileManager.default.removeItem(at: base)
+        }
+        let root = base.resolvingSymlinksInPath().path
+        try Data(repeating: 7, count: 4096).write(to: URL(fileURLWithPath: root + "/hidden.bin"))
+
+        // Take away the ability to open it, which is what TCC effectively does
+        // to ~/.Trash and ~/Library/Caches without Full Disk Access.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: root)
+
+        let result = DiskScanner().scan(root: root)
+
+        #expect(result.total.reclaimable == 0, "there is genuinely nothing to report")
+        #expect(result.rootWasUnreadable, "but the zero must be labelled as a refusal, not a measurement")
+        #expect(result.actionableGaps.count == 1)
+    }
+
+    @Test("a genuinely empty directory is not mistaken for an unreadable one")
+    func emptyRootIsNotFlagged() throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("winnow-empty-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        let result = DiskScanner().scan(root: base.resolvingSymlinksInPath().path)
+        #expect(result.total.reclaimable == 0)
+        #expect(!result.rootWasUnreadable)
+    }
+}
