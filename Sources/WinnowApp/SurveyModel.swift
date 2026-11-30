@@ -96,13 +96,7 @@ final class SurveyModel {
             // Read alongside the survey, not from the popover: the comparison
             // has to use the scan that just ran, and reading a file is not
             // something a view body should do.
-            let ledger = RefillLedger.load()
-            let readings = findings.compactMap { finding in
-                ledger.observation(for: finding).map {
-                    RefillReading(key: finding.target.key, title: finding.target.title, observation: $0)
-                }
-            }
-            return (findings, readings.sorted { $0.observation.fraction > $1.observation.fraction })
+            return (findings, RefillReading.all(in: findings, ledger: RefillLedger.load()))
         }
 
         for await title in progress {
@@ -123,4 +117,16 @@ struct RefillReading: Identifiable, Sendable {
     let key: String
     let title: String
     let observation: RefillObservation
+
+    /// Every target with a reading, the most refilled first. One function, so
+    /// the popover and the snapshot harness cannot word or order it apart.
+    nonisolated static func all(in findings: [Finding], ledger: RefillLedger, now: Date = .now) -> [RefillReading] {
+        findings
+            .compactMap { finding in
+                ledger.observation(for: finding, now: now).map {
+                    RefillReading(key: finding.target.key, title: finding.target.title, observation: $0)
+                }
+            }
+            .sorted { $0.observation.fraction > $1.observation.fraction }
+    }
 }

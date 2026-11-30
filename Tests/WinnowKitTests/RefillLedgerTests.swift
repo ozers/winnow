@@ -200,6 +200,12 @@ import Testing
         let none = RefillObservation(sweptAt: t0, elapsed: 3 * 86_400 + 100, moved: 1_000, returned: 0)
         #expect(none.summary == "nothing back 3 days after the last sweep")
 
+        // More than was moved is accumulation, not a return of 2240%.
+        let more = RefillObservation(sweptAt: t0, elapsed: 24 * 60, moved: 7_600_000, returned: 169_700_000)
+        #expect(more.summary.hasSuffix("built up 24 minutes after the last sweep, which moved 7,6 MB")
+            || more.summary.hasSuffix("built up 24 minutes after the last sweep, which moved 7.6 MB"))
+        #expect(!more.summary.contains("%"))
+
         #expect(RefillObservation.duration(60) == "1 minute")
         #expect(RefillObservation.duration(3_600) == "1 hour")
         #expect(RefillObservation.duration(47 * 3_600) == "47 hours")

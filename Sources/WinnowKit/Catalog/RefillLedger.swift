@@ -30,6 +30,12 @@ public struct RefillObservation: Sendable, Equatable {
         guard returned > 0 else {
             return "nothing back \(after)"
         }
+        // "300 MB of 7 MB back" reads as nonsense, and a percentage past 100
+        // makes it look like an error. More than was taken out is not a return,
+        // it is accumulation, and the sentence says that instead.
+        guard returned <= moved else {
+            return "\(ByteFormat.string(returned)) built up \(after), which moved \(ByteFormat.string(moved))"
+        }
         let percent = Int((fraction * 100).rounded())
         return "\(ByteFormat.string(returned)) of \(ByteFormat.string(moved)) back \(after) (\(percent)%)"
     }

@@ -191,8 +191,6 @@ the app's next survey, compares the same paths against it:
 
 ```
 Since your last sweep, measured on this Mac:
-  Application caches
-    807 KB of 7,6 MB back 3 minutes after the last sweep (11%)
   Application logs
     nothing back 3 minutes after the last sweep
 ```

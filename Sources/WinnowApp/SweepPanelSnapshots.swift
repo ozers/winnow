@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 import WinnowKit
 
-/// Renders the sweep panel's states to PNGs, offscreen.
+/// Renders the sweep panel's states, and the popover's refill section, to
+/// PNGs, offscreen.
 ///
 /// A menu bar popover cannot be opened programmatically, and a status item is
 /// not something a background automation tool can click, so the only way to
@@ -39,13 +40,44 @@ enum SweepPanelSnapshots {
             render(.finished(report), named: "finished-dryrun", in: base)
         }
 
+        // The popover's refill section, from this Mac's own ledger. The whole
+        // popover is not rendered: it sizes a ScrollView from a measured
+        // height, which ImageRenderer never reports, so it would come out as
+        // a sliver that says nothing about the real layout.
+        let readings = RefillReading.all(in: findings, ledger: RefillLedger.load())
+        if readings.isEmpty {
+            FileHandle.standardError.write(Data("no refill readings in the ledger; refill.png not written\n".utf8))
+        } else {
+            for scheme in [ColorScheme.light, .dark] {
+                renderView(
+                    RefillReadingsView(readings: readings)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 12),
+                    named: "refill-\(scheme == .dark ? "dark" : "light")",
+                    scheme: scheme,
+                    in: base
+                )
+            }
+        }
+
         FileHandle.standardError.write(Data("snapshots written to \(base.path)\n".utf8))
     }
 
     private static func render(_ phase: SweepModel.Phase, named name: String, in base: URL) {
-        let view = SweepPanelView(sweep: SweepModel(phase: phase))
+        renderView(SweepPanelView(sweep: SweepModel(phase: phase)), named: name, scheme: .light, in: base)
+    }
+
+    private static func renderView(_ content: some View, named name: String, scheme: ColorScheme, in base: URL) {
+        // Pinned rather than `windowBackgroundColor`, so each image's
+        // background matches the scheme drawn on it whatever appearance the
+        // process happens to be running under.
+        let background = scheme == .dark
+            ? Color(red: 0.16, green: 0.16, blue: 0.17)
+            : Color(red: 0.93, green: 0.93, blue: 0.93)
+        let view = content
             .frame(width: 420)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(background)
+            .environment(\.colorScheme, scheme)
 
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
