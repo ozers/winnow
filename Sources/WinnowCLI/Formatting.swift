@@ -2,15 +2,7 @@ import Foundation
 import WinnowKit
 
 enum Format {
-    /// Base-10 units, matching what Finder and About This Mac report. Using
-    /// base-2 here would make Winnow's numbers disagree with the rest of macOS
-    /// for no benefit.
-    static func bytes(_ value: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        formatter.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
-        return formatter.string(fromByteCount: value)
-    }
+    static func bytes(_ value: Int64) -> String { ByteFormat.string(value) }
 
     static func pad(_ text: String, _ width: Int) -> String {
         text.count >= width

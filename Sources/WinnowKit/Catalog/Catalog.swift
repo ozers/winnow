@@ -87,8 +87,9 @@ public enum Catalog {
             producer: "CoreSimulator",
             paths: [],
             tier: .explicit,
-            regeneration: .command("xcrun simctl delete unavailable"),
-            consequence: "Nothing. These devices reference runtimes that are already gone, so they cannot boot. Winnow reports them and hands you the command rather than deleting the folders behind simctl's back."
+            regeneration: .manual("Recreate a device in Xcode once you install the matching runtime again."),
+            consequence: "Nothing. These devices reference runtimes that are already gone, so they cannot boot. Winnow reports them and hands you the command rather than deleting the folders behind simctl's back.",
+            cleanupCommand: "xcrun simctl delete unavailable"
         ),
         Target(
             key: "simulator.devices",
@@ -235,7 +236,8 @@ public enum Catalog {
             paths: [],
             tier: .regenerating,
             regeneration: .automatic(detail: "regenerated on first import"),
-            consequence: "First import of each module is marginally slower. Found by scan rather than at a fixed path, since these live inside projects."
+            consequence: "First import of each module is marginally slower. Found by scan rather than at a fixed path, since these live inside projects.",
+            cleanupCommand: #"find . -type d -name __pycache__ -prune -exec rm -rf {} +"#
         ),
     ]
 
@@ -332,8 +334,9 @@ public enum Catalog {
             producer: "Docker",
             paths: [],
             tier: .explicit,
-            regeneration: .command("docker system prune"),
-            consequence: "Images are pulled or rebuilt on next use. Winnow never touches Docker's disk image directly: Docker.raw is a sparse file, and editing it behind the daemon's back corrupts it. The command is reported instead."
+            regeneration: .manual("Images are pulled again, and layers you built locally are rebuilt, on next use."),
+            consequence: "Winnow never touches Docker's disk image directly: Docker.raw is a sparse file the daemon manages, and editing it behind the daemon's back corrupts it. The command is reported instead.",
+            cleanupCommand: "docker system prune"
         ),
     ]
 

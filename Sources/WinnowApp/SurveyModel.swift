@@ -1,0 +1,102 @@
+import Foundation
+import Observation
+import WinnowKit
+
+/// Owns the catalog survey and the state the popover draws from.
+@Observable
+@MainActor
+final class SurveyModel {
+    private(set) var findings: [Finding] = []
+    private(set) var isScanning = false
+    private(set) var finishedAt: Date?
+    /// Name of the target currently being measured, for the progress line.
+    private(set) var measuring: String?
+
+    private var scan: Task<Void, Never>?
+
+    /// Below this an item is noise: it costs a row and saves nothing worth the
+    /// read. Hidden rather than dropped, and the count is shown, because a tool
+    /// that silently omits things teaches people not to trust its totals.
+    static let noiseThreshold: Int64 = 10_000_000
+
+    /// Items Winnow could delete, largest first.
+    var sweepable: [Finding] {
+        findings.filter { !$0.isAdviceOnly && $0.total.reclaimable >= Self.noiseThreshold }
+    }
+
+    /// Measured, real, and too small to be worth a row.
+    var hiddenSmallItems: (count: Int, bytes: Int64) {
+        let small = findings.filter {
+            !$0.isAdviceOnly
+                && $0.total.reclaimable > 0
+                && $0.total.reclaimable < Self.noiseThreshold
+        }
+        return (small.count, small.reduce(0) { $0 + $1.total.reclaimable })
+    }
+
+    /// Items whose own tool has to do the removing.
+    var advisory: [Finding] {
+        findings.filter(\.isAdviceOnly)
+    }
+
+    /// Everything measurable, including the rows too small to show, so the
+    /// headline figure matches what a sweep would actually free.
+    var reclaimableTotal: Int64 {
+        findings
+            .filter { !$0.isAdviceOnly }
+            .reduce(0) { $0 + $1.total.reclaimable }
+    }
+
+    /// Locations the scan could not read. Each one makes the total a floor, so
+    /// it is worth telling the user about rather than quietly absorbing.
+    var unreadableLocations: [String] {
+        let paths = findings
+            .flatMap(\.gaps)
+            .filter { $0.reason == .permissionDenied }
+            .map(\.path)
+        return Array(Set(paths)).sorted()
+    }
+
+    func refresh() {
+        guard scan == nil else { return }
+        scan = Task { [weak self] in
+            await self?.performScan()
+            self?.scan = nil
+        }
+    }
+
+    func cancel() {
+        scan?.cancel()
+        scan = nil
+        isScanning = false
+        measuring = nil
+    }
+
+    private func performScan() async {
+        isScanning = true
+        measuring = nil
+        defer {
+            isScanning = false
+            measuring = nil
+        }
+
+        // The survey is synchronous and syscall-bound, so it runs off the main
+        // actor and reports progress back through a stream rather than by
+        // reaching into @MainActor state from a background thread.
+        let (progress, continuation) = AsyncStream<String>.makeStream(of: String.self)
+        let survey = TargetSurvey()
+        let work = Task.detached(priority: .utility) { () -> [Finding] in
+            defer { continuation.finish() }
+            return survey.run { target in continuation.yield(target.title) }
+        }
+
+        for await title in progress {
+            measuring = title
+        }
+
+        let result = await work.value
+        guard !Task.isCancelled else { return }
+        findings = result
+        finishedAt = .now
+    }
+}

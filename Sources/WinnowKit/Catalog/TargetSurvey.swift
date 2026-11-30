@@ -1,7 +1,9 @@
 import Foundation
 
 /// A measured target: what it is, what it costs you, and what it would free.
-public struct Finding: Sendable {
+public struct Finding: Sendable, Identifiable {
+    public var id: String { target.key }
+
     public var target: Target
     /// Paths that exist, each with its own total, so the UI can show a target
     /// that lives in several places without collapsing it to one line.
@@ -18,7 +20,7 @@ public struct Finding: Sendable {
 }
 
 /// Measures the catalog against this machine.
-public struct TargetSurvey {
+public struct TargetSurvey: Sendable {
     private let scanner: DiskScanner
 
     public init(scanner: DiskScanner = DiskScanner()) {
@@ -34,7 +36,54 @@ public struct TargetSurvey {
             progress?(target)
             findings.append(measure(target))
         }
-        return findings.sorted { $0.total.reclaimable > $1.total.reclaimable }
+        return Self.removingOverlap(in: findings)
+            .sorted { $0.total.reclaimable > $1.total.reclaimable }
+    }
+
+    /// Stops the same bytes being counted by two targets.
+    ///
+    /// The catalog overlaps on purpose: "Browser caches" and "Homebrew
+    /// downloads" both live inside `~/Library/Caches`, which is itself a
+    /// target. Summing all three reports roughly a gigabyte that only exists
+    /// once. For a tool whose entire claim is that its numbers are honest,
+    /// that is the worst possible bug, so the enclosing target gives up the
+    /// bytes its nested siblings already account for.
+    ///
+    /// The specific target keeps them because it is the one that can explain
+    /// what they are: "Chrome's cache, refilled as you browse" beats "some of
+    /// your application caches".
+    static func removingOverlap(in findings: [Finding]) -> [Finding] {
+        // Every measured path, with where it came from.
+        var measured: [(finding: Int, located: Int, path: String, total: ByteTotal)] = []
+        for (f, finding) in findings.enumerated() {
+            for (l, entry) in finding.located.enumerated() {
+                measured.append((f, l, entry.path, entry.total))
+            }
+        }
+
+        // Shortest paths first, so an enclosing path is always considered
+        // before the things inside it.
+        let byDepth = measured.sorted { $0.path.count < $1.path.count }
+
+        var adjusted = findings
+        var claimed: Set<String> = []
+
+        for outer in byDepth {
+            var deduction = ByteTotal()
+            for inner in byDepth where inner.path != outer.path {
+                guard inner.path.hasPrefix(outer.path + "/") else { continue }
+                deduction += inner.total
+            }
+            // An exact duplicate path in a second target contributes nothing.
+            let isDuplicate = !claimed.insert(outer.path).inserted
+            if isDuplicate {
+                adjusted[outer.finding].located[outer.located].total = ByteTotal()
+            } else if deduction.reclaimable > 0 || deduction.allocated > 0 {
+                adjusted[outer.finding].located[outer.located].total = outer.total - deduction
+            }
+        }
+
+        return adjusted
     }
 
     public func measure(_ target: Target) -> Finding {

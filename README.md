@@ -17,18 +17,39 @@ Free, MIT licensed, no account, no telemetry, nothing leaves your Mac.
 
 ## Status
 
-Early. The scan engine and CLI work and are tested. The menu-bar app is next.
+Early. The scan engine, the CLI and the menu-bar app work and are tested.
+Nothing deletes anything yet — that is next.
 
 ## Install
+
+The menu-bar app:
 
 ```
 git clone https://github.com/ozers/winnow
 cd winnow
+Scripts/bundle.sh --open
+```
+
+The CLI:
+
+```
 swift build -c release
 ./.build/release/winnow
 ```
 
 Requires macOS 14 or later.
+
+## The app
+
+Lives in the menu bar and shows free space — the strict figure, not Finder's
+optimistic one, which counts space macOS merely hopes it can purge. It surveys
+the catalog once at launch, so opening it shows an answer rather than a button.
+
+Every row expands into the thing other cleaners leave out: which tool created
+this, what you will notice once it is gone, and the command that brings it
+back. Items only a tool can safely remove — Docker's disk image, orphaned
+simulator runtimes — are listed with their command and a copy button, and
+Winnow does not touch them itself.
 
 ## Use
 
@@ -80,6 +101,11 @@ either alone really does free nothing. Deleting both frees the 8 MB, and the sum
 still reads zero. Resolving that needs `ATTR_CMNEXT_CLONEID`, and clone tracking
 is not active on a stock boot volume. Given the choice, Winnow understates.
 
+Targets that sit inside one another are counted once. `~/Library/Caches` is a
+target, and so are Chrome's cache and Homebrew's downloads inside it; summed
+naively that reports about a gigabyte that only exists once, so the enclosing
+target gives up the bytes its nested siblings already account for.
+
 Hard links are counted once per inode, because deleting one of several links
 frees nothing. Places the scan could not read are reported as gaps, not silently
 dropped, so a total is either exact or openly labelled a floor.
@@ -113,6 +139,7 @@ WinnowKit
   Catalog/   what is cleanable, what it costs, how it comes back
   Safety/    the floor
 WinnowCLI    the command-line front end
+WinnowApp    the menu-bar app
 ```
 
 The engine is a library on purpose. The CLI and the menu-bar app are two views

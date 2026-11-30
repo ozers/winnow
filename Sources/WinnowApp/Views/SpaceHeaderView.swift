@@ -1,0 +1,70 @@
+import SwiftUI
+import WinnowKit
+
+/// Free space, with the purgeable part kept separate from the free part.
+///
+/// Finder reports free space *including* whatever macOS thinks it could purge,
+/// which is why people believe they have more room than they do. The headline
+/// number here is strictly free space, and purgeable is named in the line
+/// below it.
+///
+/// The bar carries the same split, but it is the weaker signal of the two: a
+/// few hundred megabytes of purgeable space on a 245 GB disk is a sliver far
+/// under a pixel wide. It gets a minimum width so it does not vanish entirely,
+/// which is why the text, not the bar, is what states the amount.
+struct SpaceHeaderView: View {
+    let space: VolumeSpace
+    let isLow: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(space.volumeName)
+                    .font(.headline)
+                Spacer()
+                Text("\(ByteFormat.string(space.strictlyFree)) free")
+                    .font(.headline)
+                    .foregroundStyle(isLow ? .orange : .primary)
+                    .monospacedDigit()
+            }
+
+            capacityBar
+
+            HStack(spacing: 4) {
+                Text("\(ByteFormat.string(space.used)) used of \(ByteFormat.string(space.total))")
+                if space.purgeable > 0 {
+                    Text("·")
+                    Text("\(ByteFormat.string(space.purgeable)) purgeable")
+                        .help("""
+                            Snapshots and evictable iCloud files. Finder counts this as free \
+                            space; macOS only releases it when something needs the room. \
+                            Deleting your own files does not reduce it.
+                            """)
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var capacityBar: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let total = max(space.total, 1)
+            let usedWidth = width * CGFloat(space.used) / CGFloat(total)
+            let rawPurgeable = width * CGFloat(space.purgeable) / CGFloat(total)
+            // Visible when it exists, without inflating a sliver into a slab.
+            let purgeableWidth = space.purgeable > 0 ? max(rawPurgeable, 2) : 0
+
+            HStack(spacing: 0) {
+                Rectangle().fill(isLow ? Color.orange : Color.accentColor)
+                    .frame(width: usedWidth)
+                Rectangle().fill(.tertiary)
+                    .frame(width: purgeableWidth)
+                Rectangle().fill(.quaternary)
+            }
+            .clipShape(.rect(cornerRadius: 3))
+        }
+        .frame(height: 6)
+    }
+}

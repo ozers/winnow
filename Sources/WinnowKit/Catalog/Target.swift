@@ -40,6 +40,12 @@ public enum Regeneration: Sendable {
     /// Gone for good. Used only for tier ``Tier/userDecision`` items.
     case none
 
+    /// The command itself, when there is one, for a copy button.
+    public var commandText: String? {
+        if case .command(let command) = self { return command }
+        return nil
+    }
+
     public var advice: String {
         switch self {
         case .automatic(let detail): return "comes back by itself — \(detail)"
@@ -72,6 +78,15 @@ public struct Target: Sendable, Identifiable {
     /// tools that assume their cache folder exists.
     public var preservesContainer: Bool
 
+    /// For targets Winnow must not delete itself: the command that removes the
+    /// thing safely, through the tool that owns it.
+    ///
+    /// Kept apart from ``regeneration`` on purpose. One answers "how do I get
+    /// rid of this", the other "how do I get it back", and collapsing them into
+    /// one field is how a UI ends up offering a restore command as if it were a
+    /// cleanup button.
+    public var cleanupCommand: String?
+
     public init(
         key: String,
         title: String,
@@ -80,7 +95,8 @@ public struct Target: Sendable, Identifiable {
         tier: Tier,
         regeneration: Regeneration,
         consequence: String,
-        preservesContainer: Bool = true
+        preservesContainer: Bool = true,
+        cleanupCommand: String? = nil
     ) {
         self.key = key
         self.title = title
@@ -90,5 +106,6 @@ public struct Target: Sendable, Identifiable {
         self.regeneration = regeneration
         self.consequence = consequence
         self.preservesContainer = preservesContainer
+        self.cleanupCommand = cleanupCommand
     }
 }

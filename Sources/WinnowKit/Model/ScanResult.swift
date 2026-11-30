@@ -58,6 +58,24 @@ public struct ByteTotal: Sendable, Equatable {
         lhs = lhs + rhs
     }
 
+    /// Removes `rhs` from `lhs`, clamped at zero.
+    ///
+    /// Used to take a nested target's bytes out of the enclosing one, so the
+    /// same bytes are not reported twice. Clamping matters because the two
+    /// measurements are taken moments apart and a cache can grow in between;
+    /// a negative total would be worse than a slightly stale one.
+    public static func - (lhs: ByteTotal, rhs: ByteTotal) -> ByteTotal {
+        var out = lhs
+        out.reclaimable = max(0, out.reclaimable - rhs.reclaimable)
+        out.allocated = max(0, out.allocated - rhs.allocated)
+        out.logical = max(0, out.logical - rhs.logical)
+        out.unverifiedBytes = max(0, out.unverifiedBytes - rhs.unverifiedBytes)
+        out.fileCount = max(0, out.fileCount - rhs.fileCount)
+        out.directoryCount = max(0, out.directoryCount - rhs.directoryCount)
+        out.hardLinkedBytes = max(0, out.hardLinkedBytes - rhs.hardLinkedBytes)
+        return out
+    }
+
     /// True when every byte counted came with a clone-aware figure. Note that
     /// even then ``reclaimable`` is a floor, for the reason documented on it.
     public var hasCompleteCloneData: Bool { unverifiedBytes == 0 }

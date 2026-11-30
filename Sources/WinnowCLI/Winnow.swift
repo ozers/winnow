@@ -125,6 +125,9 @@ struct Targets: ParsableCommand {
             print(Format.styled("Only their own tools can clear these safely:", Format.bold))
             for finding in advisory {
                 print("  \(finding.target.title)")
+                if let command = finding.target.cleanupCommand {
+                    print("    \(command)")
+                }
                 print("    \(Format.styled(finding.target.regeneration.advice, Format.dim))")
             }
         }

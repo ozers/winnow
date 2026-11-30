@@ -159,3 +159,66 @@ import Testing
         }
     }
 }
+
+@Suite struct OverlapTests {
+
+    private func finding(_ key: String, _ path: String, reclaimable: Int64) -> Finding {
+        var total = ByteTotal()
+        total.reclaimable = reclaimable
+        total.allocated = reclaimable
+        let target = Target(
+            key: key,
+            title: key,
+            producer: "test",
+            paths: [path],
+            tier: .regenerating,
+            regeneration: .automatic(detail: "test"),
+            consequence: "test"
+        )
+        return Finding(target: target, located: [(path, total)], gaps: [])
+    }
+
+    @Test("a nested target's bytes are not also counted by its parent")
+    func nestedTargetIsDeductedFromParent() {
+        // The real case: ~/Library/Caches is a target, and so are two things
+        // inside it. Summed naively, the shared bytes appear three times.
+        let findings = [
+            finding("all-caches", "/Users/x/Library/Caches", reclaimable: 1_000),
+            finding("chrome", "/Users/x/Library/Caches/Google/Chrome", reclaimable: 600),
+            finding("brew", "/Users/x/Library/Caches/Homebrew", reclaimable: 300),
+        ]
+
+        let adjusted = TargetSurvey.removingOverlap(in: findings)
+        let byKey = Dictionary(uniqueKeysWithValues: adjusted.map { ($0.target.key, $0.total.reclaimable) })
+
+        #expect(byKey["chrome"] == 600, "the specific target keeps its bytes")
+        #expect(byKey["brew"] == 300)
+        #expect(byKey["all-caches"] == 100, "the parent keeps only what is not claimed")
+
+        let sum = adjusted.reduce(0) { $0 + $1.total.reclaimable }
+        #expect(sum == 1_000, "the total must equal the real bytes on disk, not 1,900")
+    }
+
+    @Test("a sibling path that merely shares a prefix is left alone")
+    func siblingPrefixIsNotTreatedAsNested() {
+        let findings = [
+            finding("caches", "/Users/x/Library/Caches", reclaimable: 500),
+            finding("caches-old", "/Users/x/Library/Caches-old", reclaimable: 400),
+        ]
+        let adjusted = TargetSurvey.removingOverlap(in: findings)
+        let byKey = Dictionary(uniqueKeysWithValues: adjusted.map { ($0.target.key, $0.total.reclaimable) })
+        #expect(byKey["caches"] == 500)
+        #expect(byKey["caches-old"] == 400)
+    }
+
+    @Test("the same path in two targets is counted once")
+    func duplicatePathCountedOnce() {
+        let findings = [
+            finding("first", "/Users/x/.cache", reclaimable: 700),
+            finding("second", "/Users/x/.cache", reclaimable: 700),
+        ]
+        let adjusted = TargetSurvey.removingOverlap(in: findings)
+        let sum = adjusted.reduce(0) { $0 + $1.total.reclaimable }
+        #expect(sum == 700)
+    }
+}
