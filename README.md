@@ -18,8 +18,8 @@ Free, MIT licensed, no account, no telemetry, nothing leaves your Mac.
 ## Status
 
 Early. The scan engine, the CLI, the menu-bar app and the removal engine work
-and are tested. The app can measure but not yet sweep — removal is reachable
-from the CLI only.
+and are tested. Both the CLI and the app can sweep; only the CLI can unlink
+permanently or reach items behind `--only`.
 
 ## Install
 
@@ -175,6 +175,44 @@ Afterwards Winnow reports what the volume actually did, not what it intended.
 If you trashed things it says plainly that nothing is free yet. If you unlinked
 them and the volume disagrees with the estimate, it says so and explains that a
 running process is probably still holding files open.
+
+## What comes back
+
+Some caches are back before you finish reading the report. The catalog says
+which ones it expects to refill within minutes, and leaves them out of the
+headline figure and out of any bulk sweep. That is a judgement written by hand,
+so Winnow also checks it against your Mac.
+
+After a sweep it scans each swept path again and notes what is still there —
+entries macOS would not release, whatever refilled while the sweep ran. That
+baseline goes in `~/Library/Application Support/Winnow/refill-ledger.json`,
+one entry per path, replaced by the next sweep. A later `winnow targets`, or
+the app's next survey, compares the same paths against it:
+
+```
+Since your last sweep, measured on this Mac:
+  Application caches
+    807 KB of 7,6 MB back 3 minutes after the last sweep (11%)
+  Application logs
+    nothing back 3 minutes after the last sweep
+```
+
+That is a real reading from the Mac this was written on, and it already
+disagrees with the catalog a little: logs are marked as refilling within
+minutes, and in those three minutes none came back. One reading is not enough
+to reclassify anything, which is exactly why the reading is shown rather than
+acted on.
+
+Both readings come from the same scan, so what it cannot see — the protected
+entries in `~/Library/Caches` — it fails to see both times, and they cancel
+rather than showing up as refill. A reading is not given at all when it cannot
+be honest: in the first minute after a sweep, when the clock has gone
+backwards, or when any path the sweep touched could not be read this time. It
+reports what it saw and when, never a rate, because a Mac that slept through
+the interval refilled nothing while asleep.
+
+The ledger only reports. Which targets a bulk sweep reaches is still decided by
+the catalog, so the same command sweeps the same things on every Mac.
 
 ## Safety
 

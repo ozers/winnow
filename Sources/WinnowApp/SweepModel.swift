@@ -138,6 +138,10 @@ final class SweepModel {
                         approving: digest,
                         dryRun: false
                     )
+                    // The baseline for a later refill reading. Losing it
+                    // costs that reading, not the sweep, so it is not allowed
+                    // to turn a finished sweep into a failed one.
+                    try? RefillLedger.recordSweep(report)
                     return .finished(report)
                 } catch {
                     return .failed(String(describing: error))

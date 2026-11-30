@@ -9,6 +9,15 @@ public struct Finding: Sendable, Identifiable {
     /// that lives in several places without collapsing it to one line.
     public var located: [(path: String, total: ByteTotal)]
     public var gaps: [Gap]
+    /// Each path's total exactly as scanned, before ``TargetSurvey`` takes out
+    /// the bytes a nested target already accounts for. A path that does not
+    /// exist is here at zero, which is a true reading; a path macOS would not
+    /// let the scan open is absent, because its size is unknown.
+    ///
+    /// ``RefillLedger`` compares against this rather than ``located``: the
+    /// baseline it recorded after a sweep was a raw scan too, and two readings
+    /// only mean something side by side if they came from the same instrument.
+    public var asScanned: [String: ByteTotal] = [:]
 
     public var total: ByteTotal {
         located.reduce(into: ByteTotal()) { $0 += $1.total }
@@ -89,10 +98,14 @@ public struct TargetSurvey: Sendable {
     public func measure(_ target: Target) -> Finding {
         var located: [(path: String, total: ByteTotal)] = []
         var gaps: [Gap] = []
+        var asScanned: [String: ByteTotal] = [:]
 
         for pattern in target.paths {
             for path in Self.expand(pattern) {
-                guard FileManager.default.fileExists(atPath: path) else { continue }
+                guard FileManager.default.fileExists(atPath: path) else {
+                    asScanned[path] = ByteTotal()
+                    continue
+                }
                 // Belt and braces: a catalog entry is not permitted to point at
                 // something the floor protects, and we check here rather than
                 // trusting the table to stay correct.
@@ -103,10 +116,21 @@ public struct TargetSurvey: Sendable {
                 let result = scanner.scan(root: path, options: .init(retainDepth: 1))
                 located.append((path, result.total))
                 gaps.append(contentsOf: result.gaps)
+                if !result.rootWasUnreadable {
+                    asScanned[path] = result.total
+                }
             }
         }
 
-        return Finding(target: target, located: located, gaps: gaps)
+        return Finding(target: target, located: located, gaps: gaps, asScanned: asScanned)
+    }
+
+    /// One path, measured the way ``measure(_:)`` measures it: zero when it is
+    /// not there, `nil` when it could not be read.
+    public static func scanAsSurveyed(_ path: String) -> ByteTotal? {
+        guard FileManager.default.fileExists(atPath: path) else { return ByteTotal() }
+        let result = DiskScanner().scan(root: path, options: .init(retainDepth: 1))
+        return result.rootWasUnreadable ? nil : result.total
     }
 
     /// `~/Library/Application Support` is on the never-delete floor, but a few

@@ -12,6 +12,9 @@ final class SurveyModel {
     /// Name of the target currently being measured, for the progress line.
     private(set) var measuring: String?
 
+    /// What came back since each target was last swept, measured on this Mac.
+    private(set) var refillReadings: [RefillReading] = []
+
     private var scan: Task<Void, Never>?
 
     /// Below this an item is noise: it costs a row and saves nothing worth the
@@ -87,18 +90,37 @@ final class SurveyModel {
         // reaching into @MainActor state from a background thread.
         let (progress, continuation) = AsyncStream<String>.makeStream(of: String.self)
         let survey = TargetSurvey()
-        let work = Task.detached(priority: .utility) { () -> [Finding] in
+        let work = Task.detached(priority: .utility) { () -> ([Finding], [RefillReading]) in
             defer { continuation.finish() }
-            return survey.run { target in continuation.yield(target.title) }
+            let findings = survey.run { target in continuation.yield(target.title) }
+            // Read alongside the survey, not from the popover: the comparison
+            // has to use the scan that just ran, and reading a file is not
+            // something a view body should do.
+            let ledger = RefillLedger.load()
+            let readings = findings.compactMap { finding in
+                ledger.observation(for: finding).map {
+                    RefillReading(key: finding.target.key, title: finding.target.title, observation: $0)
+                }
+            }
+            return (findings, readings.sorted { $0.observation.fraction > $1.observation.fraction })
         }
 
         for await title in progress {
             measuring = title
         }
 
-        let result = await work.value
+        let (result, readings) = await work.value
         guard !Task.isCancelled else { return }
         findings = result
+        refillReadings = readings
         finishedAt = .now
     }
+}
+
+/// One target's refill reading, flattened for a list row.
+struct RefillReading: Identifiable, Sendable {
+    var id: String { key }
+    let key: String
+    let title: String
+    let observation: RefillObservation
 }

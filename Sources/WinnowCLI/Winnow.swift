@@ -128,6 +128,8 @@ struct Targets: ParsableCommand {
             }
         }
 
+        printRefillReadings(findings)
+
         if !advisory.isEmpty {
             print("")
             print(Format.styled("Only their own tools can clear these safely:", Format.bold))
@@ -147,6 +149,29 @@ struct Targets: ParsableCommand {
             print("")
             print("\(permissionGaps.count) location(s) could not be read, so the total above is a floor.")
             print("Grant Full Disk Access in System Settings → Privacy & Security to see them.")
+        }
+    }
+}
+
+extension Targets {
+    /// What came back since each target was last swept, measured here.
+    ///
+    /// A section of its own rather than a line under each row: a cache swept
+    /// an hour ago is usually under the size threshold, so its row is hidden
+    /// exactly when its reading is most worth seeing. Listing it here leaves
+    /// the rows and the totals above describing the same set.
+    func printRefillReadings(_ findings: [Finding]) {
+        let ledger = RefillLedger.load()
+        let readings = findings.compactMap { finding in
+            ledger.observation(for: finding).map { (finding, $0) }
+        }
+        guard !readings.isEmpty else { return }
+
+        print("")
+        print(Format.styled("Since your last sweep, measured on this Mac:", Format.bold))
+        for (finding, reading) in readings.sorted(by: { $0.1.fraction > $1.1.fraction }) {
+            print("  \(finding.target.title)")
+            print("    \(Format.styled(reading.summary, Format.dim))")
         }
     }
 }

@@ -107,6 +107,10 @@ struct PopoverView: View {
 
                 smallItemsNote
 
+                if !survey.refillReadings.isEmpty {
+                    refillSection
+                }
+
                 if !survey.advisory.isEmpty {
                     advisorySection
                 }
@@ -170,6 +174,29 @@ struct PopoverView: View {
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
+        }
+    }
+
+    /// Its own section, not a line inside each row: a cache swept an hour ago
+    /// is usually under the noise threshold, so its row is hidden exactly when
+    /// its reading is most worth seeing.
+    private var refillSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Since your last sweep, measured here")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.top, 10)
+
+            ForEach(survey.refillReadings) { reading in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(reading.title)
+                        .font(.callout)
+                    Text(reading.observation.summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 

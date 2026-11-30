@@ -70,6 +70,15 @@ struct Sweep: ParsableCommand {
             dryRun: false
         )
         printReport(report, mode: mode)
+
+        // So a later `winnow targets` can say how much of this came back. A
+        // failure here costs those readings and nothing else, so it is
+        // mentioned rather than turned into a failed sweep.
+        do {
+            try RefillLedger.recordSweep(report)
+        } catch {
+            print(Format.styled("Could not note this sweep for refill readings: \(error.localizedDescription)", Format.dim))
+        }
     }
 
     // MARK: - Selection
