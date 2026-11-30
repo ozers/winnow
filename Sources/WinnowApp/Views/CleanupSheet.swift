@@ -29,6 +29,8 @@ struct CleanupSheet: View {
                 working("Measuring…")
             case .reviewing(let proposal, let plans):
                 review(proposal: proposal, plans: plans)
+            case .confirming(let finding):
+                confirm(finding)
             case .running(let label):
                 working(label)
             case .finished(let result):
@@ -96,8 +98,57 @@ struct CleanupSheet: View {
                 // The label says the irreversible half out loud whenever it
                 // is part of what the click does.
                 Button(emptiesTrash ? "Clean Up & Empty Trash" : "Clean Up", action: cleanup.apply)
+                    .primaryActionStyle()
                     .keyboardShortcut(.defaultAction)
                     .disabled(plans.isEmpty)
+            }
+        }
+    }
+
+    // MARK: - One item
+
+    /// The question for a single named item, with room for its answer.
+    ///
+    /// The consequence is the whole reason to pause here, so it gets a full
+    /// line width and body type rather than whatever an alert leaves it.
+    private func confirm(_ finding: Finding) -> some View {
+        let target = finding.target
+        let isTrash = target.key == Catalog.trashKey
+
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                IconTile(symbol: target.symbol, tint: isTrash ? .red : target.tier.tint)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isTrash ? "Empty the Trash?" : "Move \(target.title) to the Trash?")
+                        .font(.title2.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(ByteFormat.string(finding.total.reclaimable))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+
+            Text(target.consequence)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Label(
+                isTrash
+                    ? "This cannot be undone."
+                    : "It stays in the Trash, and can be put back, until you empty it.",
+                systemImage: isTrash ? "exclamationmark.triangle" : "arrow.uturn.backward"
+            )
+            .font(.callout)
+            .foregroundStyle(isTrash ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+
+            HStack(spacing: 8) {
+                Spacer()
+                // Return does not carry out a removal: the only key that
+                // answers this sheet is Escape.
+                Button("Cancel", action: cleanup.cancel)
+                    .keyboardShortcut(.cancelAction)
+                Button(isTrash ? "Empty Trash" : "Move to Trash", role: .destructive) {
+                    cleanup.remove(target)
+                }
             }
         }
     }

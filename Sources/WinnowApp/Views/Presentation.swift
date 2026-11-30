@@ -201,3 +201,57 @@ extension CleanupProposal.Group {
         }
     }
 }
+
+// MARK: - Liquid Glass
+
+// macOS 26 draws these with the system's glass. Earlier systems have no such
+// material, so each falls back to the plain fill or the standard prominent
+// button the app used before — the layout is the same either way.
+
+extension View {
+    /// A raised panel: glass where the system has it, a quiet fill where it
+    /// does not.
+    @ViewBuilder
+    func glassCard(cornerRadius: CGFloat) -> some View {
+        if #available(macOS 26.0, *) {
+            glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+        } else {
+            background(Color.primary.opacity(0.06), in: .rect(cornerRadius: cornerRadius))
+        }
+    }
+
+    /// The one button a surface is about.
+    @ViewBuilder
+    func primaryActionStyle() -> some View {
+        if #available(macOS 26.0, *) {
+            buttonStyle(.glassProminent)
+        } else {
+            buttonStyle(.borderedProminent)
+        }
+    }
+
+    /// A small round control, such as the panel's rescan and quit buttons.
+    @ViewBuilder
+    func glassControl() -> some View {
+        if #available(macOS 26.0, *) {
+            glassEffect(.regular.interactive(), in: .circle)
+        } else {
+            background(Color.primary.opacity(0.06), in: .circle)
+        }
+    }
+}
+
+/// Groups glass shapes so the system blends and morphs them as one surface,
+/// and is simply its content where there is no glass.
+struct GlassGroup<Content: View>: View {
+    var spacing: CGFloat = 12
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) { content }
+        } else {
+            content
+        }
+    }
+}

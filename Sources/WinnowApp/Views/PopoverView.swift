@@ -16,17 +16,18 @@ struct PopoverView: View {
     private var monitor: SpaceMonitor { state.monitor }
 
     var body: some View {
-        VStack(spacing: 12) {
-            disk
-            cleanCard
-            footer
+        // No background of its own: on macOS 26 the menu bar window is the
+        // system's glass, and the card and controls below are glass on it.
+        GlassGroup(spacing: 12) {
+            VStack(spacing: 12) {
+                disk
+                    .padding(.horizontal, 4)
+                cleanCard
+                footer
+            }
         }
         .padding(14)
         .frame(width: 320)
-        // The menu bar window is glass, and whatever is behind it shows
-        // through the text. A material under the content keeps it legible
-        // over a busy page.
-        .background(.regularMaterial)
     }
 
     // MARK: - Disk
@@ -44,7 +45,10 @@ struct PopoverView: View {
                         Text("\(ByteFormat.string(space.used)) of \(ByteFormat.string(space.total)) used")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
+                    .layoutPriority(1)
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(ByteFormat.string(space.strictlyFree))
@@ -114,7 +118,7 @@ struct PopoverView: View {
                             .fontWeight(.medium)
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .primaryActionStyle()
                     .controlSize(.large)
                     .disabled(survey.isScanning || !state.cleanup.isIdle)
                 }
@@ -136,22 +140,24 @@ struct PopoverView: View {
                 }
             }
         }
-        .padding(12)
-        .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 14))
+        .padding(14)
+        .glassCard(cornerRadius: 18)
     }
 
     // MARK: - Footer
 
     private var footer: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 8) {
             FooterButton(title: "Open Winnow", symbol: "macwindow") { state.openWindow() }
                 .keyboardShortcut("o")
             Spacer()
             FooterButton(title: nil, symbol: "arrow.clockwise", help: "Scan Again", action: survey.refresh)
                 .keyboardShortcut("r")
                 .disabled(survey.isScanning || !state.cleanup.isIdle)
+                .glassControl()
             FooterButton(title: nil, symbol: "power", help: "Quit Winnow") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
+                .glassControl()
         }
     }
 }
@@ -175,9 +181,10 @@ private struct FooterButton: View {
             }
             .font(.callout)
             .foregroundStyle(isEnabled ? .secondary : .quaternary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(Color.primary.opacity(isHovered && isEnabled ? 0.08 : 0), in: .rect(cornerRadius: 7))
+            .padding(.horizontal, title == nil ? 0 : 8)
+            .padding(.vertical, title == nil ? 0 : 5)
+            .frame(minWidth: 30, minHeight: 30)
+            .background(Color.primary.opacity(isHovered && isEnabled ? 0.08 : 0), in: .capsule)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

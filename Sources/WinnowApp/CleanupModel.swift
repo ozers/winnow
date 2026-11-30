@@ -53,6 +53,8 @@ final class CleanupModel {
         case preparing
         /// Measured and listed, nothing touched.
         case reviewing(CleanupProposal, CleanupProposal.Plans)
+        /// One named item, waiting for a yes.
+        case confirming(Finding)
         case running(String)
         case finished(CleanupResult)
         case failed(String)
@@ -126,6 +128,16 @@ final class CleanupModel {
     func apply() {
         guard case .reviewing(_, let plans) = phase, !plans.isEmpty else { return }
         run(plans, label: plans.emptiesTrash ? "Cleaning up…" : "Moving to the Trash…")
+    }
+
+    /// Asks about one item, in the same sheet everything else uses.
+    ///
+    /// A system alert was the first answer and a poor one: it is a narrow
+    /// column, and the consequence — the one paragraph that has to be read
+    /// before saying yes — came out wrapped five words to a line.
+    func askToRemove(_ finding: Finding) {
+        guard isIdle else { return }
+        phase = .confirming(finding)
     }
 
     /// Removes one item the user named and confirmed.

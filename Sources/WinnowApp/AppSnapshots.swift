@@ -44,8 +44,10 @@ enum AppSnapshots {
         }
 
         // The popover.
+        // In a real window, over a picture, and captured from the window
+        // server: glass is composited there, and `ImageRenderer` draws none.
         for scheme in [ColorScheme.light, .dark] {
-            render(PopoverView(state: state()), width: 320, named: "popover-\(name(scheme))", scheme: scheme, in: base)
+            renderPanel(PopoverView(state: state()), named: "popover-\(name(scheme))", scheme: scheme, in: base)
         }
 
         // The clean-up sheet's states.
@@ -58,6 +60,13 @@ enum AppSnapshots {
             ("cleanup-nothing", .nothingToDo, defaults),
             ("cleanup-failed", .failed("The plan changed between being shown and being run."), defaults),
         ]
+        // The single-item question, on the item whose consequence is longest
+        // to read: that is the one the layout has to survive.
+        let judgementCalls = findings.filter { !$0.isAdviceOnly && $0.total.reclaimable > 0 && $0.target.tier == .userDecision }
+        if let wordiest = judgementCalls.max(by: { $0.target.consequence.count < $1.target.consequence.count }) {
+            phases.append(("cleanup-confirm-item", .confirming(wordiest), defaults))
+        }
+
         // The one invented figure in this harness. A process without Full Disk
         // Access cannot read the Trash, so the real survey never produces the
         // Trash row; this puts 8 GB in it to see that layout, and the file
@@ -140,6 +149,60 @@ enum AppSnapshots {
               let png = bitmap.representation(using: .png, properties: [:])
         else { return }
         try? png.write(to: base.appendingPathComponent("\(name).png"))
+    }
+
+    // MARK: - The panel, over something
+
+    /// Hosts a view in a borderless window on top of a busy backdrop, so what
+    /// the glass does to what is behind it can be seen. It stands in for the
+    /// menu bar window, which a script cannot open; the system's own panel
+    /// chrome is not part of the picture.
+    private static func renderPanel(_ content: some View, named name: String, scheme: ColorScheme, in base: URL) {
+        _ = NSApplication.shared
+        let backdrop = LinearGradient(
+            colors: [.orange, .pink, .purple, .blue, .teal],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        .overlay {
+            // Hard edges and text, the things that bleed through glass worst.
+            VStack(spacing: 14) {
+                ForEach(0..<9, id: \.self) { row in
+                    Text("The quick brown fox jumps over the lazy dog")
+                        .font(.system(size: 15, weight: row.isMultiple(of: 2) ? .bold : .regular))
+                        .foregroundStyle(row.isMultiple(of: 3) ? .black : .white)
+                }
+            }
+        }
+        let host = NSHostingController(rootView:
+            ZStack {
+                backdrop
+                // The menu bar window is itself a glass panel on macOS 26.
+                // This stands in for it, so the card is seen the way it will
+                // be: glass on glass, not glass on wallpaper.
+                content
+                    .glassCard(cornerRadius: 22)
+                    .padding(24)
+            }
+            .fixedSize()
+            .environment(\.colorScheme, scheme)
+        )
+        let window = NSWindow(contentViewController: host)
+        window.styleMask = [.borderless]
+        window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        window.orderBack(nil)
+        for _ in 0..<12 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            window.layoutIfNeeded()
+        }
+        if let image = capture(window),
+           let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+            try? png.write(to: base.appendingPathComponent("\(name).png"))
+        } else {
+            FileHandle.standardError.write(Data("could not capture \(name)\n".utf8))
+        }
+        window.orderOut(nil)
     }
 
     // MARK: - The real window

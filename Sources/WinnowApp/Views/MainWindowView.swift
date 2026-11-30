@@ -76,7 +76,7 @@ struct MainWindowView: View {
                     finding: finding,
                     reading: survey.reading(for: key),
                     shareOfTotal: share(of: finding),
-                    remove: finding.isAdviceOnly ? nil : { cleanup.remove(finding.target) }
+                    remove: finding.isAdviceOnly ? nil : { cleanup.askToRemove(finding) }
                 )
                     // A new item starts at the top, not wherever the last one
                     // was scrolled to.
