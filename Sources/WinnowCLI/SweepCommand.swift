@@ -52,7 +52,7 @@ struct Sweep: ParsableCommand {
             return
         }
 
-        printPlan(plan, mode: mode)
+        printPlan(plan, mode: mode, applying: apply)
 
         guard apply else {
             print("")
@@ -99,9 +99,16 @@ struct Sweep: ParsableCommand {
 
     // MARK: - Output
 
-    private func printPlan(_ plan: DeletionPlan, mode: RemovalMode) {
+    private func printPlan(_ plan: DeletionPlan, mode: RemovalMode, applying: Bool) {
+        let header: String
+        switch (mode, applying) {
+        case (.permanent, true): header = "Unlinking:"
+        case (.permanent, false): header = "Would unlink:"
+        case (.trash, true): header = "Moving to the Trash:"
+        case (.trash, false): header = "Would move to the Trash:"
+        }
         print("")
-        print(Format.styled(mode == .permanent ? "Would unlink:" : "Would move to the Trash:", Format.bold))
+        print(Format.styled(header, Format.bold))
         for removal in plan.removals.sorted(by: { $0.measured.reclaimable > $1.measured.reclaimable }) {
             let size = Format.padLeft(Format.bytes(removal.measured.reclaimable), 9)
             let note = removal.preservesContainer ? " (contents only)" : ""
@@ -130,6 +137,35 @@ struct Sweep: ParsableCommand {
             print("  skipped  \((outcome.path as NSString).abbreviatingWithTildeInPath) — \(reason.explanation)")
         }
 
+        // A directory that gave up most of its contents is neither a success
+        // nor a failure, and reporting it as either would be a lie. Name what
+        // stayed and what it weighs.
+        for outcome in report.partial {
+            print("")
+            let path = (outcome.path as NSString).abbreviatingWithTildeInPath
+            print("  \(Format.styled("partly done:", Format.bold)) \(path)")
+            let noun = outcome.skipped.count == 1 ? "entry" : "entries"
+            var line = "    moved \(Format.bytes(outcome.movedBytes)); \(outcome.skipped.count) \(noun) stayed"
+            if outcome.skippedBytes > 0 {
+                line += ", holding \(Format.bytes(outcome.skippedBytes))"
+            }
+            print(line)
+            for entry in outcome.skipped.prefix(8) {
+                // "size unknown" rather than a zero. A reader cannot tell a
+                // measured zero from a refusal, so the word has to do it.
+                let size = entry.measured.map { Format.bytes($0.reclaimable) } ?? "size unknown"
+                print("      \(Format.pad(entry.name, 40))\(Format.styled(size, Format.dim))")
+            }
+            if outcome.skipped.count > 8 {
+                print("      … and \(outcome.skipped.count - 8) more")
+            }
+            let unknown = outcome.unmeasuredSkipped.count
+            if unknown > 0 {
+                print(Format.styled("    macOS would not let Winnow open \(unknown) of these, so their size is", Format.dim))
+                print(Format.styled("    unknown rather than zero. They cannot be moved either way.", Format.dim))
+            }
+        }
+
         // The honest part: what the volume says, versus what we expected.
         if let observed = report.observedFreeChange {
             print("")
@@ -138,7 +174,7 @@ struct Sweep: ParsableCommand {
                 print(Format.styled("Your free space has not changed yet — emptying the Trash is what frees it.", Format.dim))
             } else {
                 print("Free space changed by \(Format.styled(Format.bytes(observed), Format.bold)).")
-                let expected = report.removed.reduce(0) { $0 + $1.measured.reclaimable }
+                let expected = report.removed.reduce(0) { $0 + $1.movedBytes }
                 let drift = expected - observed
                 if drift > 100_000_000 {
                     print(Format.styled("""

@@ -40,10 +40,15 @@ import Testing
         )]
     }
 
-    private func plan(for path: String, mode: RemovalMode, preservesContainer: Bool = true) throws -> DeletionPlan {
+    private func plan(
+        for path: String,
+        mode: RemovalMode,
+        preservesContainer: Bool = true,
+        measuredBytes: Int64 = 64 * 1024
+    ) throws -> DeletionPlan {
         let identity = try #require(Removal.identity(of: path))
         var measured = ByteTotal()
-        measured.reclaimable = 64 * 1024
+        measured.reclaimable = measuredBytes
         return DeletionPlan(removals: [PlannedRemoval(
             targetKey: "test.cache",
             path: path,
@@ -291,6 +296,145 @@ import Testing
         )
         #expect(plan.isEmpty)
     }
+
+    // MARK: - ACLs
+
+    /// `everyone deny delete` is what macOS puts on `~/Library`,
+    /// `~/Library/Caches` and `~/Library/Logs`. These helpers reproduce it so
+    /// the tests meet the same wall a real Mac puts up.
+    private func setACL(_ flag: String, on path: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/chmod")
+        process.arguments = [flag, "everyone deny delete", path]
+        try? process.run()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0, "chmod \(flag) failed on \(path)")
+    }
+
+    private func denyDelete(_ path: String) { setACL("+a", on: path) }
+    private func allowDelete(_ path: String) { setACL("-a", on: path) }
+
+    /// The bug this pins down shipped and was found on a real disk: the sweep
+    /// refused `~/Library/Caches` with "Operation not permitted" because it
+    /// tried to rename the directory itself. No permission fixes that — Full
+    /// Disk Access included, since an ACL is not a TCC check. The only way in
+    /// is through the entries.
+    @Test("a deny-delete ACL on the container does not stop it being emptied")
+    func denyDeleteOnContainerStillEmpties() throws {
+        try withScratch { root in
+            let cache = root + "/Caches"
+            try makeCache(at: cache)
+            denyDelete(cache)
+            defer { allowDelete(cache) }
+
+            // The reason, pinned: renaming the container cannot work here.
+            let identity = try #require(Removal.identity(of: cache))
+            if case .success = Removal.detach(path: cache, expecting: identity) {
+                Issue.record("the ACL did not deny the rename; the fixture is wrong")
+            }
+
+            let plan = try plan(for: cache, mode: .permanent)
+            let engine = DeletionEngine(catalog: catalog(for: cache))
+            let report = try engine.execute(plan: plan, approving: plan.digest, dryRun: false)
+
+            #expect(report.removed.count == 1)
+            #expect(report.refused.isEmpty)
+            #expect(FileManager.default.fileExists(atPath: cache))
+            let remaining = try FileManager.default.contentsOfDirectory(atPath: cache)
+            #expect(remaining.isEmpty, "left behind: \(remaining)")
+        }
+    }
+
+    /// One entry the system will not release used to abort the other fifty,
+    /// and the report called the whole target "skipped". Both halves of that
+    /// were wrong: the rest can go, and the survivors have names.
+    @Test("one unmovable entry does not abort the rest, and is named")
+    func oneLockedEntryDoesNotAbortTheRest() throws {
+        try withScratch { root in
+            let cache = root + "/Caches"
+            try makeCache(at: cache + "/free")
+            try makeCache(at: cache + "/locked")
+            denyDelete(cache + "/locked")
+            defer { allowDelete(cache + "/locked") }
+
+            let plan = try plan(for: cache, mode: .permanent, measuredBytes: 128 * 1024)
+            let engine = DeletionEngine(catalog: catalog(for: cache))
+            let report = try engine.execute(plan: plan, approving: plan.digest, dryRun: false)
+
+            let outcome = try #require(report.partial.first)
+            #expect(report.partial.count == 1)
+            #expect(outcome.skipped.map(\.name) == ["locked"])
+
+            // The figure reported is what moved, not what was hoped for.
+            #expect(outcome.skippedBytes > 0)
+            #expect(outcome.movedBytes < outcome.measured.reclaimable)
+
+            #expect(!FileManager.default.fileExists(atPath: cache + "/free"))
+            #expect(FileManager.default.fileExists(atPath: cache + "/locked/blob.bin"))
+        }
+    }
+
+    /// The first version of partial reporting printed "Zero KB stayed" about
+    /// twelve of macOS's own cache directories. They were not empty; they were
+    /// shut. A count with no size is the honest output here.
+    @Test("an entry that cannot be read is left unmeasured, not measured at zero")
+    func unreadableSkippedEntryIsNotCalledZero() throws {
+        try withScratch { root in
+            let cache = root + "/Caches"
+            try makeCache(at: cache + "/free")
+            try makeCache(at: cache + "/shut")
+            denyDelete(cache + "/shut")
+            // Unmovable *and* unreadable, which is the combination macOS
+            // applies to CloudKit and Safari's caches.
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o000],
+                ofItemAtPath: cache + "/shut"
+            )
+            defer {
+                try? FileManager.default.setAttributes(
+                    [.posixPermissions: 0o700],
+                    ofItemAtPath: cache + "/shut"
+                )
+                allowDelete(cache + "/shut")
+            }
+
+            let plan = try plan(for: cache, mode: .permanent, measuredBytes: 64 * 1024)
+            let engine = DeletionEngine(catalog: catalog(for: cache))
+            let report = try engine.execute(plan: plan, approving: plan.digest, dryRun: false)
+
+            let outcome = try #require(report.partial.first)
+            #expect(outcome.skipped.map(\.name) == ["shut"])
+            #expect(outcome.unmeasuredSkipped.count == 1)
+            // Nothing measurable stayed, and that must not be read as "nothing
+            // stayed": the entry is counted, its size withheld.
+            #expect(outcome.skippedBytes == 0)
+            #expect(outcome.skipped.first?.measured == nil)
+        }
+    }
+
+    /// An empty directory is not a failure, and must not be dressed up as a
+    /// removal either.
+    @Test("an already-empty container reports nothing to remove")
+    func emptyContainerIsNotARemoval() throws {
+        try withScratch { root in
+            let cache = root + "/Caches"
+            try FileManager.default.createDirectory(atPath: cache, withIntermediateDirectories: true)
+
+            let plan = try self.plan(for: cache, mode: .trash)
+            let engine = DeletionEngine(catalog: self.catalog(for: cache))
+            let report = try engine.execute(plan: plan, approving: plan.digest, dryRun: false)
+
+            #expect(report.removed.isEmpty)
+            let outcome = try #require(report.refused.first)
+            guard case .refused(let reason) = outcome.result else {
+                Issue.record("expected a refusal")
+                return
+            }
+            #expect(reason == .nothingToRemove)
+            #expect(FileManager.default.fileExists(atPath: cache))
+        }
+    }
+
 }
 
 @Suite struct DeletionOrderTests {

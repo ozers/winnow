@@ -15,11 +15,32 @@ public struct RemovalOutcome: Sendable {
     public var path: String
     public var measured: ByteTotal
     public var result: Result
+    /// Entries inside `path` that stayed behind. Non-empty means this removal
+    /// did what it could rather than all of what was planned.
+    public var skipped: [SkippedEntry] = []
 
     public var didRemove: Bool {
         if case .removed = result { return true }
         return false
     }
+
+    /// Bytes still sitting in `path` that Winnow was able to measure.
+    public var skippedBytes: Int64 {
+        skipped.compactMap(\.measured).reduce(0) { $0 + $1.reclaimable }
+    }
+
+    /// Entries that stayed and could not be measured at all. These are counted,
+    /// never weighed: calling them zero is the one thing this tool must not do.
+    public var unmeasuredSkipped: [SkippedEntry] {
+        skipped.filter { $0.measured == nil }
+    }
+
+    /// What this removal actually shifted.
+    public var movedBytes: Int64 {
+        max(0, measured.reclaimable - skippedBytes)
+    }
+
+    public var wasPartial: Bool { didRemove && !skipped.isEmpty }
 }
 
 /// What a run of the engine did.
@@ -46,11 +67,14 @@ public struct DeletionReport: Sendable {
     public var trashedBytes: Int64 {
         outcomes.reduce(0) { partial, outcome in
             if case .removed(.trash, _) = outcome.result {
-                return partial + outcome.measured.reclaimable
+                return partial + outcome.movedBytes
             }
             return partial
         }
     }
+
+    /// Removals that moved some of what was planned and left the rest.
+    public var partial: [RemovalOutcome] { outcomes.filter(\.wasPartial) }
 
     /// What the volume says actually changed. The only figure here that is not
     /// an estimate, and the one worth printing when it disagrees with the rest.
@@ -115,17 +139,20 @@ public struct DeletionEngine: Sendable {
         }
 
         for removal in ordered {
+            var skipped: [SkippedEntry] = []
             let result = perform(
                 removal,
                 permitted: permitted,
                 dryRun: dryRun,
-                leftovers: &leftovers
+                leftovers: &leftovers,
+                skipped: &skipped
             )
             outcomes.append(RemovalOutcome(
                 targetKey: removal.targetKey,
                 path: removal.path,
                 measured: removal.measured,
-                result: result
+                result: result,
+                skipped: Self.measuring(skipped, under: removal.path)
             ))
         }
 
@@ -140,11 +167,32 @@ public struct DeletionEngine: Sendable {
         )
     }
 
+    /// Measures what stayed behind, so the report can subtract it — and says
+    /// so when it cannot.
+    ///
+    /// Only runs when something was skipped, which is rare, and then over a
+    /// handful of paths rather than the whole tree.
+    private static func measuring(_ skipped: [SkippedEntry], under container: String) -> [SkippedEntry] {
+        guard !skipped.isEmpty else { return skipped }
+        let scanner = DiskScanner()
+        return skipped.map { entry in
+            var entry = entry
+            let result = scanner.scan(root: container + "/" + entry.name)
+            // An entry that would not let us in is left unmeasured rather than
+            // measured at zero. The two read identically in a total, which is
+            // how a cleaner ends up claiming it accounted for a directory it
+            // never opened.
+            entry.measured = result.rootWasUnreadable ? nil : result.total
+            return entry
+        }
+    }
+
     private func perform(
         _ removal: PlannedRemoval,
         permitted: Set<String>,
         dryRun: Bool,
-        leftovers: inout [String]
+        leftovers: inout [String],
+        skipped: inout [SkippedEntry]
     ) -> RemovalOutcome.Result {
         // The floor, checked here and not only when the plan was built,
         // because `~/Documents` could have become the target of this path in
@@ -180,19 +228,30 @@ public struct DeletionEngine: Sendable {
         // Detach first, whatever the mode. After this the object is reachable
         // only through the staging name, so nothing that happens at the
         // original path afterwards can redirect the deletion.
+        //
+        // A container we mean to keep is emptied entry by entry and never
+        // renamed itself. That is not a refinement: macOS carries an
+        // `everyone deny delete` ACL on `~/Library/Caches` and friends, so
+        // renaming those directories cannot succeed at any privilege level.
         let staging: String
-        switch Removal.detach(path: removal.path, expecting: removal.identity) {
-        case .success(let path): staging = path
-        case .failure(let reason): return .refused(reason)
-        }
-
-        // Put the directory back before doing the slow part, so the owning tool
-        // finds it there even while the contents are still being deleted.
         if removal.preservesContainer {
-            if let failure = Removal.recreateDirectory(at: removal.path, mode: current.mode) {
-                // The contents are already detached; losing the container is
-                // worth reporting but not worth abandoning the removal.
-                leftovers.append("could not recreate \(removal.path): \(failure.explanation)")
+            switch Removal.detachContents(of: removal.path, expecting: removal.identity) {
+            case .success(let detachment):
+                staging = detachment.stagingPath
+                skipped = detachment.skipped
+                guard detachment.movedCount > 0 else {
+                    // Nothing came out. Take the empty holder away again and
+                    // report the reason rather than claiming a removal.
+                    _ = Removal.discard(stagingPath: detachment.stagingPath)
+                    return .refused(detachment.skipped.first?.reason ?? .nothingToRemove)
+                }
+            case .failure(let reason):
+                return .refused(reason)
+            }
+        } else {
+            switch Removal.detach(path: removal.path, expecting: removal.identity) {
+            case .success(let path): staging = path
+            case .failure(let reason): return .refused(reason)
             }
         }
 

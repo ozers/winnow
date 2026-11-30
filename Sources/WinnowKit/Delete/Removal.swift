@@ -26,6 +26,8 @@ public enum RefusalReason: Error, Sendable, Equatable {
     /// Gone before we got to it; nothing to do and nothing wrong.
     case alreadyGone
     case notADirectory
+    /// The directory was there and readable, and had nothing in it to remove.
+    case nothingToRemove
     case failed(errno: Int32)
 
     public var explanation: String {
@@ -42,9 +44,36 @@ public enum RefusalReason: Error, Sendable, Equatable {
             return "already gone"
         case .notADirectory:
             return "expected a directory"
+        case .nothingToRemove:
+            return "nothing inside to remove"
         case .failed(let code):
             return "failed: \(String(cString: strerror(code)))"
         }
+    }
+}
+
+/// One entry inside a directory that stayed behind, and why.
+///
+/// Emptying a directory is not all-or-nothing on macOS: a single entry the
+/// system protects used to abort the other fifty. Naming the survivors is the
+/// difference between "this failed" and "this did what it could, and here is
+/// what it could not touch".
+public struct SkippedEntry: Sendable, Equatable {
+    public var name: String
+    public var reason: RefusalReason
+    /// What this entry holds, or `nil` when Winnow was not allowed to read it
+    /// and so does not know.
+    ///
+    /// `nil` is not zero. The directories macOS protects most tightly —
+    /// `CloudKit`, `com.apple.Safari` — are exactly the ones a scan cannot
+    /// open, so treating an unreadable entry as an empty one prints
+    /// "Zero KB stayed" about a directory that is holding plenty.
+    public var measured: ByteTotal?
+
+    public init(name: String, reason: RefusalReason, measured: ByteTotal? = nil) {
+        self.name = name
+        self.reason = reason
+        self.measured = measured
     }
 }
 
@@ -133,24 +162,96 @@ public enum Removal {
         return .success(parent + "/" + stagingName)
     }
 
-    /// Recreates a directory that was just detached, so the tool that owns it
-    /// does not have to notice anything happened.
+    /// Everything that was moved out of a container, and everything that would
+    /// not go.
+    struct ContentsDetachment: Sendable {
+        /// Holder directory, inside the container, now holding what was moved.
+        var stagingPath: String
+        /// Entries the container kept, with the reason each one stayed.
+        var skipped: [SkippedEntry]
+        var movedCount: Int
+    }
+
+    /// Empties `path` without renaming `path` itself.
     ///
-    /// Several tools assume their cache directory exists and fail oddly rather
-    /// than recreating it. Restoring it with the original permissions keeps the
-    /// cleanup invisible to them.
-    static func recreateDirectory(at path: String, mode: mode_t) -> RefusalReason? {
-        let parent = (path as NSString).deletingLastPathComponent
-        let name = (path as NSString).lastPathComponent
-        let parentFD = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
-        guard parentFD >= 0 else { return .failed(errno: errno) }
-        defer { close(parentFD) }
-        guard mkdirat(parentFD, name, mode) == 0 else {
-            // Already there means the owning tool beat us to it, which is the
-            // outcome we wanted anyway.
-            return errno == EEXIST ? nil : .failed(errno: errno)
+    /// macOS puts an `everyone deny delete` ACL on the directories it blesses —
+    /// `~/Library`, `~/Library/Caches`, `~/Library/Logs` — and that ACL makes
+    /// renaming *those directories* impossible whatever the process holds.
+    /// Full Disk Access does not lift it, because an ACL is not a TCC check:
+    /// granting FDA and trying again fails in exactly the same way. The only
+    /// route into such a directory is through its entries, which the ACL says
+    /// nothing about.
+    ///
+    /// Detaching entry by entry also means one protected entry no longer takes
+    /// the other fifty down with it, and the container never blinks out of
+    /// existence for the tool that owns it.
+    static func detachContents(
+        of path: String,
+        expecting identity: Identity
+    ) -> Result<ContentsDetachment, RefusalReason> {
+        let containerFD = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        guard containerFD >= 0 else {
+            return .failure(errno == ENOENT ? .alreadyGone : .failed(errno: errno))
         }
-        return nil
+        defer { close(containerFD) }
+
+        var current = stat()
+        guard fstat(containerFD, &current) == 0 else {
+            return .failure(.failed(errno: errno))
+        }
+        guard (current.st_mode & S_IFMT) == S_IFDIR else {
+            return .failure(.notADirectory)
+        }
+        guard current.st_ino == identity.inode, current.st_dev == identity.device else {
+            return .failure(.changedSincePlanned(
+                expectedInode: identity.inode,
+                foundInode: current.st_ino
+            ))
+        }
+
+        let holderName = ".winnow-pending-\(UUID().uuidString)"
+        guard mkdirat(containerFD, holderName, 0o700) == 0 else {
+            return .failure(.failed(errno: errno))
+        }
+        let holderPath = path + "/" + holderName
+
+        // `fdopendir` takes ownership of the descriptor it is handed, and this
+        // one is still needed for the renames, so it gets a duplicate.
+        let listingFD = dup(containerFD)
+        guard listingFD >= 0, let listing = fdopendir(listingFD) else {
+            let failure = errno
+            if listingFD >= 0 { close(listingFD) }
+            unlinkat(containerFD, holderName, AT_REMOVEDIR)
+            return .failure(.failed(errno: failure))
+        }
+
+        var names: [String] = []
+        while let entry = readdir(listing) {
+            let name = withUnsafePointer(to: entry.pointee.d_name) {
+                String(cString: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self))
+            }
+            if name == "." || name == ".." { continue }
+            // Our own holders, from this run or from one that was interrupted.
+            if name.hasPrefix(".winnow-") { continue }
+            names.append(name)
+        }
+        closedir(listing)
+
+        var skipped: [SkippedEntry] = []
+        var moved = 0
+        for name in names {
+            if renameat(containerFD, name, containerFD, holderName + "/" + name) == 0 {
+                moved += 1
+            } else {
+                skipped.append(SkippedEntry(name: name, reason: .failed(errno: errno)))
+            }
+        }
+
+        return .success(ContentsDetachment(
+            stagingPath: holderPath,
+            skipped: skipped,
+            movedCount: moved
+        ))
     }
 
     /// Deletes a detached staging path. Safe to do without further checks:
