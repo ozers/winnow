@@ -6,6 +6,7 @@ import WinnowKit
 struct PopoverView: View {
     let monitor: SpaceMonitor
     let survey: SurveyModel
+    let sweep: SweepModel
 
     @State private var expanded: Set<String> = []
     @State private var contentHeight: CGFloat = 0
@@ -14,7 +15,13 @@ struct PopoverView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
-            body(for: survey)
+            // The sweep panel takes the whole body rather than sitting beside
+            // the list: reviewing a deletion is not a thing to do with one eye.
+            if sweep.isIdle {
+                body(for: survey)
+            } else {
+                SweepPanelView(sweep: sweep)
+            }
             Divider()
             footer
         }
@@ -208,10 +215,16 @@ struct PopoverView: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Button(survey.isScanning ? "Scanning…" : "Scan", action: survey.refresh)
-                .disabled(survey.isScanning)
+                .disabled(survey.isScanning || !sweep.isIdle)
                 .controlSize(.small)
 
-            if let finishedAt = survey.finishedAt, !survey.isScanning {
+            // Named for what the click does, which is measure and show. The
+            // button that deletes is inside the panel and says "Move to Trash".
+            Button("Review sweep…", action: sweep.review)
+                .disabled(!sweep.isIdle || survey.isScanning)
+                .controlSize(.small)
+
+            if let finishedAt = survey.finishedAt, !survey.isScanning, sweep.isIdle {
                 Text(finishedAt, format: .relative(presentation: .named))
                     .font(.caption)
                     .foregroundStyle(.tertiary)

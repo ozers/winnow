@@ -82,6 +82,17 @@ extension DeletionPlan {
         /// virtual devices.
         case keys(Set<String>)
 
+        /// The findings this selection would act on.
+        ///
+        /// A UI that offers checkboxes must build them from this and nothing
+        /// wider. Built from the whole survey instead, a checkbox list reaches
+        /// `.userDecision` items — simulator data, Android virtual devices —
+        /// in one click, which is exactly what ``keys(_:)`` exists to make
+        /// deliberate.
+        public func offered(from findings: [Finding]) -> [Finding] {
+            findings.filter { !$0.isAdviceOnly && admits($0) }
+        }
+
         func admits(_ finding: Finding) -> Bool {
             switch self {
             case .selfRebuilding:
@@ -108,10 +119,14 @@ extension DeletionPlan {
     /// the engine. Duplicated on purpose: this pass gives the user an honest
     /// list to look at, and the engine's pass is what actually protects them,
     /// because the disk can change in between.
+    /// - Parameter excludedKeys: catalog keys to leave out, for a UI that lets
+    ///   the user deselect rows. It can only narrow: `selection` stays the gate,
+    ///   so deselecting cannot widen the sweep past what that selection admits.
     public static func build(
         from findings: [Finding],
         selecting selection: Selection,
-        mode: RemovalMode
+        mode: RemovalMode,
+        excluding excludedKeys: Set<String> = []
     ) -> DeletionPlan {
         var removals: [PlannedRemoval] = []
 
@@ -120,6 +135,7 @@ extension DeletionPlan {
             // command, and running tools' cleanup for them is out of scope.
             guard !finding.isAdviceOnly else { continue }
             guard selection.admits(finding) else { continue }
+            guard !excludedKeys.contains(finding.target.key) else { continue }
 
             for located in finding.located {
                 guard located.total.reclaimable > 0 else { continue }

@@ -52,6 +52,29 @@ back. Items only a tool can safely remove — Docker's disk image, orphaned
 simulator runtimes — are listed with their command and a copy button, and
 Winnow does not touch them itself.
 
+**Review sweep…** measures afresh, then takes over the popover with the list it
+proposes to move and a tick box per item. The button that deletes is the second
+one, it says *Move to Trash*, and it is the only destructive control the app
+has — there is no permanent-delete path in the UI at all. What it offers is the
+same set `winnow sweep` takes by default: caches their own tool refills
+unprompted. Anything that costs a rebuild, and anything only you can judge,
+stays on the command line behind `--only`, because a tick box is one click and
+`--only` is a sentence you have to mean.
+
+Unticking a row rebuilds the plan, which changes its digest, and the engine
+only runs a plan whose digest it was handed. So the list you approved is the
+list that runs, even if the disk changed while you were reading it.
+
+A menu bar popover cannot be opened by a script, which would make "it compiles"
+the last word on a destructive screen's layout. It is not:
+
+```
+WINNOW_SNAPSHOT_DIR=/tmp/snaps .build/debug/WinnowApp
+```
+
+renders every state of that panel to PNGs with real measured data and exits,
+without installing a menu bar item.
+
 ## Use
 
 ```
