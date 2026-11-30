@@ -15,15 +15,18 @@ import WinnowKit
 struct SpaceHeaderView: View {
     let space: VolumeSpace
     let isLow: Bool
+    /// Larger type and a thicker bar, for the window. The popover keeps the
+    /// compact form.
+    var isProminent = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: isProminent ? 10 : 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(space.volumeName)
-                    .font(.headline)
+                    .font(isProminent ? .title2.weight(.semibold) : .headline)
                 Spacer()
                 Text("\(ByteFormat.string(space.strictlyFree)) free")
-                    .font(.headline)
+                    .font(isProminent ? .title2.weight(.semibold) : .headline)
                     .foregroundStyle(isLow ? .orange : .primary)
                     .monospacedDigit()
             }
@@ -42,7 +45,7 @@ struct SpaceHeaderView: View {
                             """)
                 }
             }
-            .font(.caption)
+            .font(isProminent ? .callout : .caption)
             .foregroundStyle(.secondary)
         }
     }
@@ -63,8 +66,8 @@ struct SpaceHeaderView: View {
                     .frame(width: purgeableWidth)
                 Rectangle().fill(.quaternary)
             }
-            .clipShape(.rect(cornerRadius: 3))
+            .clipShape(.capsule)
         }
-        .frame(height: 6)
+        .frame(height: isProminent ? 10 : 6)
     }
 }

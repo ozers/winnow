@@ -1,0 +1,128 @@
+import SwiftUI
+import WinnowKit
+
+/// The window: every measured item on the left, the whole story of one on the
+/// right.
+///
+/// The standard macOS shape for "a list of things, and what each one is" —
+/// a sidebar and a detail column — because a user who has seen Mail, Notes or
+/// System Settings already knows how to use it.
+struct MainWindowView: View {
+    let state: AppState
+
+    private var survey: SurveyModel { state.survey }
+    private var sweep: SweepModel { state.sweep }
+
+    var body: some View {
+        @Bindable var navigation = state.navigation
+
+        NavigationSplitView {
+            List(selection: $navigation.selection) {
+                Label("Overview", systemImage: "internaldrive")
+                    .tag(Pane.overview)
+
+                if !survey.lasting.isEmpty {
+                    Section("Can be freed") {
+                        ForEach(survey.lasting) { SidebarRow(finding: $0) }
+                    }
+                }
+                if !survey.returning.isEmpty {
+                    Section("Refills within minutes") {
+                        ForEach(survey.returning) { SidebarRow(finding: $0) }
+                    }
+                }
+                if !survey.advisory.isEmpty {
+                    Section("Cleared by their own tool") {
+                        ForEach(survey.advisory) { SidebarRow(finding: $0) }
+                    }
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 230, ideal: 270, max: 360)
+        } detail: {
+            detail
+        }
+        .navigationTitle("Winnow")
+        .navigationSubtitle(subtitle)
+        .toolbar {
+            ToolbarItem {
+                Button("Scan Again", systemImage: "arrow.clockwise", action: survey.refresh)
+                    .disabled(survey.isScanning || !sweep.isIdle)
+                    .help("Measure everything again. Scanning only reads.")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                // Named for what the click does, which is measure and show.
+                // The button that moves anything is in the sheet and says so.
+                Button("Review Sweep…", systemImage: "trash", action: sweep.review)
+                    .labelStyle(.titleAndIcon)
+                    .disabled(!sweep.isIdle || survey.isScanning)
+                    .help("See what Winnow would move to the Trash. Nothing moves until you confirm.")
+            }
+        }
+        // A sheet, now that there is a real window to hang it on. The popover
+        // could not hold one: its window closes whenever focus leaves.
+        .sheet(isPresented: sweepIsPresented) {
+            SweepPanelView(sweep: sweep)
+                .padding(8)
+                .frame(width: 460)
+                .interactiveDismissDisabled(sweep.isBusy)
+        }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch state.navigation.selection {
+        case .finding(let key):
+            if let finding = survey.finding(key) {
+                FindingDetailPane(finding: finding, reading: survey.reading(for: key))
+                    // A new item starts at the top, not wherever the last one
+                    // was scrolled to.
+                    .id(key)
+            } else {
+                ContentUnavailableView(
+                    "No longer there",
+                    systemImage: "questionmark.folder",
+                    description: Text("This item was not found by the last scan.")
+                )
+            }
+        case .overview, nil:
+            OverviewPane(state: state)
+        }
+    }
+
+    private var subtitle: String {
+        if survey.isScanning {
+            return survey.measuring.map { "Measuring \($0)…" } ?? "Measuring…"
+        }
+        guard let finishedAt = survey.finishedAt else { return "" }
+        return "Scanned \(finishedAt.formatted(.relative(presentation: .named)))"
+    }
+
+    private var sweepIsPresented: Binding<Bool> {
+        Binding(
+            get: { !sweep.isIdle },
+            // `cancel` refuses while a sweep is running, so the sheet cannot
+            // be dismissed out from under one.
+            set: { if !$0 { sweep.cancel() } }
+        )
+    }
+}
+
+private struct SidebarRow: View {
+    let finding: Finding
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(finding.target.title)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            // Advice-only rows have nothing for Winnow to measure, so they get
+            // no figure rather than a confident zero.
+            if !finding.isAdviceOnly {
+                Text(ByteFormat.string(finding.total.reclaimable))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .tag(Pane.finding(finding.target.key))
+    }
+}

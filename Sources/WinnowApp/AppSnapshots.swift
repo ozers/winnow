@@ -1,0 +1,169 @@
+import AppKit
+import SwiftUI
+import WinnowKit
+
+/// Renders the app's screens to PNGs, offscreen.
+///
+/// A menu bar popover cannot be opened programmatically, and a status item is
+/// not something a background automation tool can click, so the only way to
+/// look at this app is to be sitting at the Mac. That makes "it compiles" the
+/// last word on a destructive screen's layout, which is not good enough. This
+/// renders the same views with real measured data and writes them to disk,
+/// where anyone — including an agent with no access to the screen — can look.
+///
+/// The popover and the sweep sheet are plain SwiftUI and go through
+/// `ImageRenderer`. The window is a sidebar, a list and grouped forms, all
+/// AppKit-backed, which `ImageRenderer` draws as placeholders; so the real
+/// window is built, laid out without being shown, and asked to draw itself.
+///
+/// Triggered by `WINNOW_SNAPSHOT_DIR`, checked before the scene is built.
+@MainActor
+enum AppSnapshots {
+
+    static func write(to directory: String) {
+        let base = URL(fileURLWithPath: directory, isDirectory: true)
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+
+        // Real findings, so the snapshot shows the titles and sizes a user
+        // would actually see rather than invented ones.
+        let findings = TargetSurvey().run()
+        let readings = RefillReading.all(in: findings, ledger: RefillLedger.load())
+
+        func state(sweep: SweepModel = SweepModel()) -> AppState {
+            let monitor = SpaceMonitor()
+            monitor.refresh()
+            return AppState(
+                monitor: monitor,
+                survey: SurveyModel(findings: findings, refillReadings: readings, finishedAt: .now),
+                sweep: sweep
+            )
+        }
+
+        // The popover.
+        for scheme in [ColorScheme.light, .dark] {
+            render(PopoverView(state: state()), width: 300, named: "popover-\(name(scheme))", scheme: scheme, in: base)
+        }
+
+        // The sweep sheet's states.
+        let offered = DeletionPlan.Selection.selfRebuilding
+            .offered(from: findings)
+            .filter { $0.total.reclaimable > 0 }
+        let plan = DeletionPlan.build(from: findings, selecting: .selfRebuilding, mode: .trash)
+        var phases: [(String, SweepModel.Phase)] = [
+            ("sweep-review", .reviewing(plan, offered: offered)),
+            ("sweep-running", .running),
+            ("sweep-nothing", .nothingToDo),
+            ("sweep-failed", .failed("The plan changed between being shown and being run.")),
+        ]
+        // A dry run produces a real report shape with nothing removed, which is
+        // the honest way to see this layout without deleting to see it. The
+        // figures in it are therefore zero, and that is the point.
+        if let report = try? DeletionEngine().execute(plan: plan, approving: plan.digest, dryRun: true) {
+            phases.append(("sweep-finished-dryrun", .finished(report)))
+        }
+        for (name, phase) in phases {
+            render(
+                SweepPanelView(sweep: SweepModel(phase: phase)).padding(8),
+                width: 460,
+                named: name,
+                scheme: .light,
+                in: base
+            )
+        }
+
+        // The window: the overview, then the largest item and an advice-only
+        // one, since those two detail layouts differ.
+        var panes: [(String, Pane)] = [("window-overview", .overview)]
+        let survey = state().survey
+        if let largest = survey.lasting.first {
+            panes.append(("window-item", .finding(largest.target.key)))
+        }
+        if let advice = survey.advisory.first {
+            panes.append(("window-advice", .finding(advice.target.key)))
+        }
+        for (name, pane) in panes {
+            for scheme in [ColorScheme.light, .dark] {
+                renderWindow(state(), showing: pane, named: "\(name)-\(self.name(scheme))", scheme: scheme, in: base)
+            }
+        }
+
+        FileHandle.standardError.write(Data("snapshots written to \(base.path)\n".utf8))
+    }
+
+    private static func name(_ scheme: ColorScheme) -> String {
+        scheme == .dark ? "dark" : "light"
+    }
+
+    // MARK: - SwiftUI-only views
+
+    private static func render(_ content: some View, width: CGFloat, named name: String, scheme: ColorScheme, in base: URL) {
+        // Pinned rather than `windowBackgroundColor`, so each image's
+        // background matches the scheme drawn on it whatever appearance the
+        // process happens to be running under.
+        let background = scheme == .dark
+            ? Color(red: 0.16, green: 0.16, blue: 0.17)
+            : Color(red: 0.93, green: 0.93, blue: 0.93)
+        let view = content
+            .frame(width: width)
+            .background(background)
+            .environment(\.colorScheme, scheme)
+
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        guard let image = renderer.nsImage,
+              let tiff = image.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: tiff),
+              let png = bitmap.representation(using: .png, properties: [:])
+        else { return }
+        try? png.write(to: base.appendingPathComponent("\(name).png"))
+    }
+
+    // MARK: - The real window
+
+    /// `CGWindowListCreateImage`, reached by name. The SDK marks it
+    /// unavailable in favour of ScreenCaptureKit, which is asynchronous,
+    /// needs a permission prompt, and is far more machinery than a debug
+    /// harness capturing its own window deserves. Used here and nowhere in
+    /// the shipping paths.
+    private static func capture(_ window: NSWindow) -> CGImage? {
+        typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else {
+            return nil
+        }
+        let function = unsafeBitCast(symbol, to: Capture.self)
+        // .null bounds = the window's own; option 8 = only this window;
+        // image option 1 = no shadow framing, 16 = best resolution.
+        return function(.null, 1 << 3, UInt32(window.windowNumber), 1 | (1 << 3))?.takeRetainedValue()
+    }
+
+    private static func renderWindow(_ state: AppState, showing pane: Pane, named name: String, scheme: ColorScheme, in base: URL) {
+        _ = NSApplication.shared
+        state.navigation.selection = pane
+
+        let window = state.mainWindow.makeWindowIfNeeded()
+        window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+        // Far off any screen, and never made key: the window has to exist and
+        // lay itself out, not be seen.
+        window.setFrame(NSRect(x: -20_000, y: -20_000, width: 900, height: 620), display: false)
+        window.orderBack(nil)
+
+        // SwiftUI fills lists and resolves the toolbar over a few turns of the
+        // run loop, not synchronously.
+        for _ in 0..<12 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            window.layoutIfNeeded()
+        }
+
+        // Asked of the window server, because that is the only place the
+        // finished picture exists: SwiftUI draws through Core Animation, and
+        // `cacheDisplay` sees a toolbar and an empty window. A process may
+        // capture its own windows without Screen Recording permission.
+        if let image = capture(window),
+           let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+            try? png.write(to: base.appendingPathComponent("\(name).png"))
+        } else {
+            FileHandle.standardError.write(Data("could not capture \(name)\n".utf8))
+        }
+        window.orderOut(nil)
+    }
+}

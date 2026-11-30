@@ -2,12 +2,14 @@ import AppKit
 import SwiftUI
 import WinnowKit
 
-/// The review-and-carry-out panel, shown in place of the measured list.
+/// The review-and-carry-out panel, shown as a sheet on the window.
 ///
-/// Deliberately not a sheet. The window a `MenuBarExtra` lives in dismisses
-/// itself whenever focus leaves, and a sheet hung off it disappears with it
-/// mid-sweep. Taking over the popover keeps one surface, and because the model
-/// outlives the view, clicking away during a sweep loses nothing.
+/// It used to take over the menu bar popover, because the window a
+/// `MenuBarExtra` lives in dismisses itself whenever focus leaves and a sheet
+/// hung off it would vanish mid-sweep. Now there is a real window, a
+/// deletion is confirmed where macOS confirms things: in a sheet. The model
+/// still outlives the view, so closing the window during a sweep loses
+/// nothing.
 struct SweepPanelView: View {
     let sweep: SweepModel
 
@@ -40,7 +42,7 @@ struct SweepPanelView: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Move \(ByteFormat.string(plan.totalMeasured)) to the Trash?")
-                    .font(.callout.weight(.semibold))
+                    .font(.headline)
                 Text("Nothing is deleted. These go to the Trash, and your free space will not change until you empty it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

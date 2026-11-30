@@ -17,6 +17,37 @@ final class SurveyModel {
 
     private var scan: Task<Void, Never>?
 
+    init() {}
+
+    /// Stands the model up already measured, for the snapshot harness. No
+    /// production path uses it, so nothing gains a way to fake a survey.
+    init(findings: [Finding], refillReadings: [RefillReading], finishedAt: Date?) {
+        self.findings = findings
+        self.refillReadings = refillReadings
+        self.finishedAt = finishedAt
+    }
+
+    // MARK: - For the window, which lists everything
+
+    /// Every measured item that stays freed, largest first, small ones
+    /// included. The popover shows three of these; the window shows them all.
+    var lasting: [Finding] {
+        findings.filter { !$0.isAdviceOnly && $0.target.refill.isWorthCounting && $0.total.reclaimable > 0 }
+    }
+
+    /// Measured items that refill within minutes. Listed, never counted.
+    var returning: [Finding] {
+        findings.filter { !$0.isAdviceOnly && !$0.target.refill.isWorthCounting && $0.total.reclaimable > 0 }
+    }
+
+    func finding(_ key: String) -> Finding? {
+        findings.first { $0.target.key == key }
+    }
+
+    func reading(for key: String) -> RefillReading? {
+        refillReadings.first { $0.key == key }
+    }
+
     /// Below this an item is noise: it costs a row and saves nothing worth the
     /// read. Hidden rather than dropped, and the count is shown, because a tool
     /// that silently omits things teaches people not to trust its totals.

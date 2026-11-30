@@ -1,0 +1,129 @@
+import AppKit
+import Observation
+import SwiftUI
+import WinnowKit
+
+/// What the detail window is showing.
+enum Pane: Hashable {
+    case overview
+    case finding(String)
+}
+
+/// Which pane is selected. Owned by the app so the menu bar popover can point
+/// the window at an item before opening it.
+@Observable
+@MainActor
+final class Navigation {
+    var selection: Pane? = .overview
+}
+
+/// Everything that outlives a view: the models, and the one window.
+///
+/// The popover is torn down every time it closes and the window can be closed
+/// and reopened, so neither can own state. This does.
+@MainActor
+final class AppState {
+    /// The running app's state. The snapshot harness builds its own instead.
+    static let shared = AppState()
+
+    let monitor: SpaceMonitor
+    let survey: SurveyModel
+    let sweep: SweepModel
+    let navigation = Navigation()
+
+    private(set) lazy var mainWindow = MainWindowController(state: self)
+
+    init(
+        monitor: SpaceMonitor = SpaceMonitor(),
+        survey: SurveyModel = SurveyModel(),
+        sweep: SweepModel = SweepModel()
+    ) {
+        self.monitor = monitor
+        self.survey = survey
+        self.sweep = sweep
+    }
+
+    func openWindow(showing pane: Pane? = nil) {
+        if let pane { navigation.selection = pane }
+        mainWindow.show()
+    }
+
+    /// Opens the window and starts a review there. A deletion is confirmed in
+    /// a sheet on a real window, never in the popover.
+    func reviewSweep() {
+        mainWindow.show()
+        sweep.review()
+    }
+}
+
+/// The detail window, built on demand and kept.
+///
+/// Managed in AppKit rather than as a SwiftUI `Window` scene. A `Window` scene
+/// opens itself at launch, and the modifier that suppresses that needs
+/// macOS 15; this app runs on 14, and a menu bar app that throws a window at
+/// the user on every login is not one.
+@MainActor
+final class MainWindowController: NSObject, NSWindowDelegate {
+    private unowned let state: AppState
+    private var window: NSWindow?
+
+    init(state: AppState) {
+        self.state = state
+    }
+
+    /// Builds the window without showing it. Separate from ``show()`` so the
+    /// snapshot harness can draw the real window without putting it on screen.
+    @discardableResult
+    func makeWindowIfNeeded() -> NSWindow {
+        if let window { return window }
+
+        let host = NSHostingController(rootView: MainWindowView(state: state))
+        // Lets the SwiftUI toolbar and title reach the window they are in.
+        host.sceneBridgingOptions = [.toolbars, .title]
+
+        let window = NSWindow(contentViewController: host)
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.title = "Winnow"
+        window.toolbarStyle = .unified
+        window.setContentSize(NSSize(width: 900, height: 580))
+        window.contentMinSize = NSSize(width: 720, height: 440)
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.center()
+        window.setFrameAutosaveName("WinnowMainWindow")
+        self.window = window
+        return window
+    }
+
+    func show() {
+        let window = makeWindowIfNeeded()
+        // A menu bar app has no Dock icon and no menus. With a window open it
+        // behaves like any other app — Cmd-Tab, Cmd-W, a Window menu — and
+        // goes back to being only a menu bar item when the window closes.
+        NSApp.setActivationPolicy(.regular)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+    }
+}
+
+/// The two moments SwiftUI's scene API has no hook for.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// `open -a Winnow --args --window` opens straight to the window.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if CommandLine.arguments.contains("--window") {
+            AppState.shared.openWindow()
+        }
+    }
+
+    /// Launching Winnow again while it is running — from Spotlight, Finder or
+    /// the Dock — is someone asking to see it. A menu bar app that answers
+    /// that with nothing looks broken.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        AppState.shared.openWindow()
+        return true
+    }
+}

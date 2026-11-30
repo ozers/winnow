@@ -42,38 +42,50 @@ Requires macOS 14 or later.
 
 ## The app
 
-Lives in the menu bar and shows free space — the strict figure, not Finder's
-optimistic one, which counts space macOS merely hopes it can purge. It surveys
-the catalog once at launch, so opening it shows an answer rather than a button.
+Two surfaces, for two different questions.
 
-Every row expands into the thing other cleaners leave out: which tool created
-this, what you will notice once it is gone, and the command that brings it
-back. Items only a tool can safely remove — Docker's disk image, orphaned
-simulator runtimes — are listed with their command and a copy button, and
-Winnow does not touch them itself.
+**The menu bar item** answers "how am I doing". It shows free space — the
+strict figure, not Finder's optimistic one, which counts space macOS merely
+hopes it can purge — and one click opens a small panel: how much is free, how
+much could be freed and would stay freed, the three biggest things, and three
+commands. Nothing scrolls and nothing there can delete. It surveys the catalog
+once at launch, so opening it shows an answer rather than a button.
 
-**Review sweep…** measures afresh, then takes over the popover with the list it
-proposes to move and a tick box per item. The button that deletes is the second
-one, it says *Move to Trash*, and it is the only destructive control the app
-has — there is no permanent-delete path in the UI at all. What it offers is the
-same set `winnow sweep` takes by default: caches their own tool refills
-unprompted. Anything that costs a rebuild, and anything only you can judge,
-stays on the command line behind `--only`, because a tick box is one click and
-`--only` is a sentence you have to mean.
+**The window** answers "what is all this". Open Winnow from the panel, click
+one of the three items, or launch the app again from Spotlight. It is the
+standard macOS shape: every measured item in a sidebar, and on the right the
+thing other cleaners leave out — which tool created it, what you will notice
+once it is gone, what brings it back, whether it returns on its own, and where
+it lives, with a button to show each location in Finder. Items only a tool can
+safely remove — Docker's disk image, orphaned simulator runtimes — are listed
+with their command and a copy button, and Winnow does not touch them itself.
+
+While the window is open Winnow is an ordinary app, with a Dock icon and
+⌘-Tab; close it and it is a menu bar item again.
+
+**Review Sweep…** in the window's toolbar measures afresh, then shows a sheet
+with the list it proposes to move and a tick box per item. The button that
+deletes is the second one, it says *Move to Trash*, and it is the only
+destructive control the app has — there is no permanent-delete path in the UI
+at all. What it offers is the same set `winnow sweep` takes by default: caches
+their own tool refills unprompted. Anything that costs a rebuild, and anything
+only you can judge, stays on the command line behind `--only`, because a tick
+box is one click and `--only` is a sentence you have to mean.
 
 Unticking a row rebuilds the plan, which changes its digest, and the engine
 only runs a plan whose digest it was handed. So the list you approved is the
 list that runs, even if the disk changed while you were reading it.
 
-A menu bar popover cannot be opened by a script, which would make "it compiles"
-the last word on a destructive screen's layout. It is not:
+A menu bar panel cannot be opened by a script, which would make "it compiles"
+the last word on these screens. It is not:
 
 ```
 WINNOW_SNAPSHOT_DIR=/tmp/snaps .build/debug/WinnowApp
 ```
 
-renders every state of that panel to PNGs with real measured data and exits,
-without installing a menu bar item.
+renders the panel, every state of the sweep sheet, and the real window — in
+light and dark, with real measured data — to PNGs and exits, without
+installing a menu bar item.
 
 ## Use
 
