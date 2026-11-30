@@ -146,7 +146,7 @@ public enum Catalog {
             refill: .whenYouBuild,
             regeneration: .command("flutter clean   # then: flutter build"),
             consequence: """
-                The build/ and .dart_tool/ directories inside each project. These live with your                 source, so Winnow finds them by scanning rather than at a fixed path, and reports                 them per project instead of sweeping them in bulk.
+                The build/ and .dart_tool/ directories inside each project. These live with your                 source, so Winnow finds them by scanning rather than at a fixed path, and reports                 them per project instead of cleaning them in bulk.
                 """
         ),
     ]
@@ -487,7 +487,7 @@ public enum Catalog {
             tier: .regenerating,
             refill: .immediately,
             regeneration: .automatic(detail: "each application rebuilds its own"),
-            consequence: "Some applications are slower on first launch. A few treat their cache as storage and will be unhappy; those are listed separately rather than swept wholesale."
+            consequence: "Some applications are slower on first launch. A few treat their cache as storage and will be unhappy; those are listed separately rather than cleaned wholesale."
         ),
         Target(
             key: "user.logs",
@@ -517,9 +517,12 @@ public enum Catalog {
             tier: .userDecision,
             refill: .staysGone,
             regeneration: .none,
-            consequence: "This is the undo buffer for every deletion you have made. Winnow empties it only on an explicit request, and never as part of a sweep."
+            consequence: "This is the undo buffer for every deletion you have made. Emptying it cannot be undone. Winnow empties it only when you say so: with its own switch in Clean Up, or by name on the command line."
         ),
     ]
+
+    /// The one target a clean-up names by key: see ``CleanupProposal``.
+    public static let trashKey = "trash"
 
     public static func target(forKey key: String) -> Target? {
         targets.first { $0.key == key }

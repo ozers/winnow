@@ -119,7 +119,7 @@ import Testing
         #expect(ProtectedPaths.isDeletionBlocked(ProtectedPaths.expand("~/.ssh/id_ed25519")))
     }
 
-    @Test("a sibling with a shared prefix is not swept up by the floor")
+    @Test("a sibling with a shared prefix is not cleaned up by the floor")
     func floorDoesNotOvermatch() {
         // "~/Documents-old" must not be protected merely because it starts
         // with a protected path's characters.

@@ -127,7 +127,7 @@ struct Doctor: ParsableCommand {
         if troubled {
             print("")
             printWrapped(
-                "Winnow's sweeps do not reach the Spotlight index. ~/Library/Caches/com.apple.Spotlight holds a small model cache that macOS rebuilds by itself; the index lives in .Spotlight-V100 on each volume and in ~/Library/Metadata/CoreSpotlight, both outside every catalog target.",
+                "Winnow's clean-ups do not reach the Spotlight index. ~/Library/Caches/com.apple.Spotlight holds a small model cache that macOS rebuilds by itself; the index lives in .Spotlight-V100 on each volume and in ~/Library/Metadata/CoreSpotlight, both outside every catalog target.",
                 bullet: "  ", indent: "  ", dim: true
             )
         }

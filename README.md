@@ -18,8 +18,8 @@ Free, MIT licensed, no account, no telemetry, nothing leaves your Mac.
 ## Status
 
 Early. The scan engine, the CLI, the menu-bar app and the removal engine work
-and are tested. Both the CLI and the app can sweep; only the CLI can unlink
-permanently or reach items behind `--only`.
+and are tested. Both the CLI and the app can clean. The app empties the Trash and
+removes single items you confirm; only the CLI unlinks anything else directly.
 
 ## Install
 
@@ -46,9 +46,10 @@ Two surfaces, for two different questions.
 
 **The menu bar item** answers "how am I doing". It shows free space — the
 strict figure, not Finder's optimistic one, which counts space macOS merely
-hopes it can purge — and one click opens a small panel: how much is free, how
-much could be freed and would stay freed, the three biggest things, and three
-commands. Nothing scrolls and nothing there can delete. It surveys the catalog
+hopes it can purge — and one click opens a small panel: how full the disk is,
+how much one click would clean and what that is made of, and the button that
+starts it. The figure and the button describe the same thing. Nothing scrolls,
+and the button opens a review rather than deleting. It surveys the catalog
 once at launch, so opening it shows an answer rather than a button.
 
 **The window** answers "what is all this". Open Winnow from the panel, click
@@ -66,18 +67,29 @@ with their command and a copy button, and Winnow does not touch them itself.
 While the window is open Winnow is an ordinary app, with a Dock icon and
 ⌘-Tab; close it and it is a menu bar item again.
 
-**Review Sweep…** in the window's toolbar measures afresh, then shows a sheet
-with the list it proposes to move and a tick box per item. The button that
-deletes is the second one, it says *Move to Trash*, and it is the only
-destructive control the app has — there is no permanent-delete path in the UI
-at all. What it offers is the same set `winnow sweep` takes by default: caches
-their own tool refills unprompted. Anything that costs a rebuild, and anything
-only you can judge, stays on the command line behind `--only`, because a tick
-box is one click and `--only` is a sentence you have to mean.
+**Clean Up…** — in the panel and in the window's toolbar — measures afresh,
+then shows a sheet with one figure and three switches. You decide by kind, not
+by row:
 
-Unticking a row rebuilds the plan, which changes its digest, and the engine
-only runs a plan whose digest it was handed. So the list you approved is the
-list that runs, even if the disk changed while you were reading it.
+- **Caches** their own tool refills unprompted.
+- **Build caches** that are downloaded again the next time you build.
+- **Empty the Trash**, which is what actually frees the space: caches are
+  moved to the Trash, and stay recoverable until it is emptied.
+
+All three are on by default, because nothing in them is lost — caches come
+back, and the Trash holds only what was already thrown away. The figure says
+which outcome you are looking at: *will be freed* with the Trash switch on,
+*will move to the Trash* with it off. The button says *Clean Up & Empty Trash*
+whenever emptying is part of the click, since that is the half that cannot be
+undone.
+
+What no switch reaches is anything only you can judge: simulator data, virtual
+devices. Those are removed one at a time, from the item's own page, with
+*Move to Trash…* and a confirmation that states the consequence.
+
+Changing a switch rebuilds the plans, which changes their digests, and the
+engine only runs a plan whose digest it was handed. So what you approved is
+what runs, even if the disk changed while you were reading it.
 
 A menu bar panel cannot be opened by a script, which would make "it compiles"
 the last word on these screens. It is not:
@@ -86,7 +98,7 @@ the last word on these screens. It is not:
 WINNOW_SNAPSHOT_DIR=/tmp/snaps .build/debug/WinnowApp
 ```
 
-renders the panel, every state of the sweep sheet, and the real window — in
+renders the panel, every state of the clean-up sheet, and the real window — in
 light and dark, with real measured data — to PNGs and exits, without
 installing a menu bar item.
 
@@ -96,14 +108,14 @@ installing a menu bar item.
 winnow space      # free space, in the three different senses macOS means it
 winnow targets    # measure known developer caches and build products
 winnow scan PATH  # total any directory tree
-winnow sweep      # preview a removal; --apply carries it out
+winnow clean      # preview a removal; --apply carries it out
 winnow doctor     # check Spotlight and low free space; changes nothing
 ```
 
 `winnow targets --explain` adds, for every item: which tool created it, what you
 will notice once it is gone, and the command that brings it back.
 
-`winnow sweep` previews by default and touches nothing until `--apply`. It
+`winnow clean` previews by default and touches nothing until `--apply`. It
 moves things to the Trash unless you ask for `--permanent`. Items that only a
 tool's own command can safely remove — Docker's disk image, orphaned simulator
 runtimes — stay advice; Winnow will not go behind a tool's bookkeeping.
@@ -147,7 +159,7 @@ target, and so are Chrome's cache and Homebrew's downloads inside it; summed
 naively that reports about a gigabyte that only exists once. So the enclosing
 target is measured without the entries its nested siblings own — the whole
 top-level entry, `Google` for `Google/Chrome` — which is also exactly what a
-sweep of it leaves alone.
+clean-up of it leaves alone.
 
 Hard links are counted once per inode, because deleting one of several links
 frees nothing. Places the scan could not read are reported as gaps, not silently
@@ -156,17 +168,17 @@ dropped, so a total is either exact or openly labelled a floor.
 ## Removing things
 
 ```
-winnow sweep                     # preview; only things that rebuild themselves
-winnow sweep --include-rebuilds  # also things that cost a rebuild
-winnow sweep --only KEY,KEY      # exactly these (see --list-keys)
-winnow sweep --apply             # carry it out, to the Trash
-winnow sweep --apply --permanent # carry it out, unlinked
+winnow clean                     # preview; only things that rebuild themselves
+winnow clean --include-rebuilds  # also things that cost a rebuild
+winnow clean --only KEY,KEY      # exactly these (see --list-keys)
+winnow clean --apply             # carry it out, to the Trash
+winnow clean --apply --permanent # carry it out, unlinked
 ```
 
-A bulk sweep reaches only things their own tool rebuilds unprompted. Anything
+A bulk clean-up reaches only things their own tool rebuilds unprompted. Anything
 that needs a command, or that only you can judge — simulator device data,
 Android virtual devices — has to be named with `--only`. There is no flag that
-sweeps everything.
+cleans everything.
 
 The removal itself is written around one assumption: the disk changes between
 measuring it and acting on it. Scans take seconds, and in that window a build
@@ -184,7 +196,7 @@ somewhere that matters.
   a private name, so a swap at the original path cannot redirect the deletion.
 - **The catalog is the allowlist**, recomputed by the engine rather than taken
   from the plan, so a hand-built removal cannot smuggle in a path.
-- **Each target sweeps its own bytes.** `~/Library/Caches` is a target, and so
+- **Each target cleans its own bytes.** `~/Library/Caches` is a target, and so
   are Chrome's cache, Homebrew's downloads and SwiftPM's cache inside it.
   Emptying the container leaves every entry another target owns in place,
   whether or not that target is in the plan, and the plan says which. Before
@@ -205,19 +217,19 @@ running process is probably still holding files open.
 
 Some caches are back before you finish reading the report. The catalog says
 which ones it expects to refill within minutes, and leaves them out of the
-headline figure and out of any bulk sweep. That is a judgement written by hand,
+headline figure and out of any bulk clean-up. That is a judgement written by hand,
 so Winnow also checks it against your Mac.
 
-After a sweep it scans each swept path again and notes what is still there —
-entries macOS would not release, whatever refilled while the sweep ran. That
+After a clean-up it scans each cleaned path again and notes what is still there —
+entries macOS would not release, whatever refilled while the clean-up ran. That
 baseline goes in `~/Library/Application Support/Winnow/refill-ledger.json`,
-one entry per path, replaced by the next sweep. A later `winnow targets`, or
+one entry per path, replaced by the next clean-up. A later `winnow targets`, or
 the app's next survey, compares the same paths against it:
 
 ```
-Since your last sweep, measured on this Mac:
+Since your last clean-up, measured on this Mac:
   Application logs
-    nothing back 3 minutes after the last sweep
+    nothing back 3 minutes after the last clean-up
 ```
 
 That is a real reading from the Mac this was written on, and it already
@@ -229,13 +241,13 @@ acted on.
 Both readings come from the same scan, so what it cannot see — the protected
 entries in `~/Library/Caches` — it fails to see both times, and they cancel
 rather than showing up as refill. A reading is not given at all when it cannot
-be honest: in the first minute after a sweep, when the clock has gone
-backwards, or when any path the sweep touched could not be read this time. It
+be honest: in the first minute after a clean-up, when the clock has gone
+backwards, or when any path the clean-up touched could not be read this time. It
 reports what it saw and when, never a rate, because a Mac that slept through
 the interval refilled nothing while asleep.
 
-The ledger only reports. Which targets a bulk sweep reaches is still decided by
-the catalog, so the same command sweeps the same things on every Mac.
+The ledger only reports. Which targets a bulk clean-up reaches is still decided by
+the catalog, so the same command cleans the same things on every Mac.
 
 ## Spotlight and a full disk
 
@@ -281,8 +293,8 @@ killed after a deadline and reported as *could not tell*, never as working.
 Repairs — `mdutil -i on`, `mdutil -E` — need an administrator, so they are
 printed, with what they do, not run.
 
-Winnow's own sweeps do not reach the index. `~/Library/Caches/com.apple.Spotlight`
-looks like it should matter, and `user.caches` does sweep it, but it holds about
+Winnow's own cleans do not reach the index. `~/Library/Caches/com.apple.Spotlight`
+looks like it should matter, and `user.caches` does clean it, but it holds about
 a megabyte of compiled CoreML models; on the Mac above it was back, unprompted,
 within about half an hour. The indexes live in `.Spotlight-V100` on each volume
 (root-only) and in `~/Library/Metadata/CoreSpotlight`, which is now part of the
@@ -292,8 +304,8 @@ never-deleted floor, with a test that no catalog target reaches either.
 released when macOS decides to, not when a write needs it. Below the line the
 doctor says what is at risk — updates that need room to download and install,
 swap that lives on the same disk and has to grow into it — and shows what is
-taking the room that is not yours to sweep: swap, local Time Machine snapshots,
-staged update downloads. It suggests `winnow sweep` as a preview, and, when
+taking the room that is not yours to clean: swap, local Time Machine snapshots,
+staged update downloads. It suggests `winnow clean` as a preview, and, when
 there are local snapshots, the `tmutil` command that thins them now instead of
 when macOS gets around to it. Thresholds move with `--low-gb` and
 `--critical-gb`; the low default is the same one the menu-bar app warns at.

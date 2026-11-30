@@ -140,7 +140,7 @@ public struct SpaceDoctor: Sendable {
                 risks.append("This close to empty, a large download, an Xcode build or a growing swap file can use up the rest, and then apps fail to save.")
             }
             remedies.append(Remedy(
-                command: "winnow sweep",
+                command: "winnow clean",
                 why: "previews what Winnow can move to the Trash; add --apply to do it, then empty the Trash for the space to come back",
                 needsAdmin: false
             ))

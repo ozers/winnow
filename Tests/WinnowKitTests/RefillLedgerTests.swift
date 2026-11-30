@@ -55,9 +55,9 @@ import Testing
         )
     }
 
-    // MARK: - Against a real sweep
+    // MARK: - Against a real clean-up
 
-    @Test("a real sweep, a refill, and a survey agree on what came back")
+    @Test("a real clean-up, a refill, and a survey agree on what came back")
     func endToEnd() throws {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent("winnow-ledger-\(UUID().uuidString)")
@@ -94,10 +94,10 @@ import Testing
 
     // MARK: - The baseline
 
-    @Test("what a sweep could not move is the baseline, not refill")
+    @Test("what a clean-up could not move is the baseline, not refill")
     func residualIsMeasured() throws {
         var ledger = RefillLedger()
-        // Ten protected kilobytes stay through the sweep.
+        // Ten protected kilobytes stay through the clean-up.
         ledger.record(report([("/x", 100_000)]), at: t0, scan: { _, _ in self.bytes(10_000) })
 
         let seen = try #require(ledger.observation(for: finding(scanned: ["/x": 15_000]), now: t0 + 600))
@@ -112,7 +112,7 @@ import Testing
         #expect(ledger.entries.isEmpty)
     }
 
-    @Test("a sweep that moved nothing, or did not run, leaves no reading")
+    @Test("a clean-up that moved nothing, or did not run, leaves no reading")
     func nothingToMeasureAgainst() {
         var ledger = RefillLedger()
         ledger.record(report([("/x", 0)]), at: t0, scan: { _, _ in self.bytes(0) })
@@ -120,7 +120,7 @@ import Testing
         #expect(ledger.entries.isEmpty)
     }
 
-    @Test("sweeping a path again drops its old baseline even when nothing new is recorded")
+    @Test("cleaning a path again drops its old baseline even when nothing new is recorded")
     func staleBaselineIsDropped() {
         var ledger = RefillLedger()
         ledger.record(report([("/x", 100_000)]), at: t0, scan: { _, _ in self.bytes(0) })
@@ -168,8 +168,8 @@ import Testing
         #expect(seen.moved == 200_000)
     }
 
-    @Test("only the latest sweep of a target is read")
-    func latestSweepOnly() throws {
+    @Test("only the latest clean-up of a target is read")
+    func latestCleanOnly() throws {
         var ledger = RefillLedger()
         ledger.record(report([("/x", 100_000)]), at: t0, scan: { _, _ in self.bytes(0) })
         ledger.record(report([("/y", 20_000)]), at: t0 + 3_600, scan: { _, _ in self.bytes(0) })
@@ -183,7 +183,7 @@ import Testing
         #expect(seen.elapsed == 3_600)
     }
 
-    @Test("another target's sweep is not this target's reading")
+    @Test("another target's clean-up is not this target's reading")
     func keyedByTarget() {
         var ledger = RefillLedger()
         ledger.record(report([("/x", 100_000)]), at: t0, scan: { _, _ in self.bytes(0) })
@@ -194,16 +194,16 @@ import Testing
 
     @Test("the sentence says what was seen and when, coarsely")
     func summary() {
-        let back = RefillObservation(sweptAt: t0, elapsed: 130, moved: 118_700_000, returned: 52_800_000)
-        #expect(back.summary.hasSuffix("back 2 minutes after the last sweep (44%)"))
+        let back = RefillObservation(cleanedAt: t0, elapsed: 130, moved: 118_700_000, returned: 52_800_000)
+        #expect(back.summary.hasSuffix("back 2 minutes after the last clean-up (44%)"))
 
-        let none = RefillObservation(sweptAt: t0, elapsed: 3 * 86_400 + 100, moved: 1_000, returned: 0)
-        #expect(none.summary == "nothing back 3 days after the last sweep")
+        let none = RefillObservation(cleanedAt: t0, elapsed: 3 * 86_400 + 100, moved: 1_000, returned: 0)
+        #expect(none.summary == "nothing back 3 days after the last clean-up")
 
         // More than was moved is accumulation, not a return of 2240%.
-        let more = RefillObservation(sweptAt: t0, elapsed: 24 * 60, moved: 7_600_000, returned: 169_700_000)
-        #expect(more.summary.hasSuffix("built up 24 minutes after the last sweep, which moved 7,6 MB")
-            || more.summary.hasSuffix("built up 24 minutes after the last sweep, which moved 7.6 MB"))
+        let more = RefillObservation(cleanedAt: t0, elapsed: 24 * 60, moved: 7_600_000, returned: 169_700_000)
+        #expect(more.summary.hasSuffix("built up 24 minutes after the last clean-up, which moved 7,6 MB")
+            || more.summary.hasSuffix("built up 24 minutes after the last clean-up, which moved 7.6 MB"))
         #expect(!more.summary.contains("%"))
 
         #expect(back.shortSummary == "44% back after 2 minutes")
@@ -231,7 +231,7 @@ import Testing
         #expect(RefillLedger.load(from: url) == ledger)
 
         // A ledger from before the measure changed: no schema field.
-        try Data(#"{"entries":{"/x":{"moved":1,"path":"/x","residual":0,"sweptAt":"2026-11-30T13:00:37Z","targetKey":"k"}}}"#.utf8)
+        try Data(#"{"entries":{"/x":{"moved":1,"path":"/x","residual":0,"cleanedAt":"2026-11-30T13:00:37Z","targetKey":"k"}}}"#.utf8)
             .write(to: url)
         #expect(RefillLedger.load(from: url).entries.isEmpty)
 
@@ -240,7 +240,7 @@ import Testing
         #expect(RefillLedger.load(from: dir.appendingPathComponent("absent.json")).entries.isEmpty)
     }
 
-    @Test("no catalog entry can sweep the ledger away")
+    @Test("no catalog entry can clean the ledger away")
     func ledgerIsOnTheFloor() {
         let path = RefillLedger.defaultURL.path
         #expect(ProtectedPaths.isDeletionBlocked(path))

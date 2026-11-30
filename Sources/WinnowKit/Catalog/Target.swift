@@ -58,7 +58,7 @@ public enum Regeneration: Sendable {
 
 /// How quickly a target refills after it is emptied.
 ///
-/// This exists because of a measurement, not a hunch. A sweep took 118,7 MB
+/// This exists because of a measurement, not a hunch. A clean-up took 118,7 MB
 /// out of `~/Library/Caches`; two minutes later the same scan found 52,8 MB
 /// back. Reporting those bytes next to a build cache that stays gone until you
 /// ask for it treats two very different offers as one number, and the user acts

@@ -76,7 +76,7 @@ public struct DeletionPlan: Sendable {
 
 extension DeletionPlan {
 
-    /// Which findings a bulk sweep is allowed to touch without being told
+    /// Which findings a bulk clean-up is allowed to touch without being told
     /// individually.
     public enum Selection: Sendable {
         /// Only things their own tool rebuilds unprompted. The one set that is
@@ -86,7 +86,7 @@ extension DeletionPlan {
         case includingRebuilds
         /// Exactly these catalog keys, whatever their tier. The only way to
         /// reach ``Tier/explicit`` and ``Tier/userDecision`` items, because a
-        /// sweep must never quietly wipe simulator data or a set of Android
+        /// clean must never quietly wipe simulator data or a set of Android
         /// virtual devices.
         case keys(Set<String>)
 
@@ -106,7 +106,7 @@ extension DeletionPlan {
             case .selfRebuilding:
                 // `.immediately` is excluded even though such targets are
                 // almost always `.regenerating`. The report declines to count
-                // bytes that return within minutes, so sweeping them by
+                // bytes that return within minutes, so cleaning them by
                 // default would have the tool contradict its own headline —
                 // and spend the user's Trash doing it. `--only` still reaches
                 // them.
@@ -127,14 +127,16 @@ extension DeletionPlan {
     /// the engine. Duplicated on purpose: this pass gives the user an honest
     /// list to look at, and the engine's pass is what actually protects them,
     /// because the disk can change in between.
+    /// - Parameter includingEmpty: also plan places measured at zero.
     /// - Parameter excludedKeys: catalog keys to leave out, for a UI that lets
     ///   the user deselect rows. It can only narrow: `selection` stays the gate,
-    ///   so deselecting cannot widen the sweep past what that selection admits.
+    ///   so deselecting cannot widen the clean-up past what that selection admits.
     public static func build(
         from findings: [Finding],
         selecting selection: Selection,
         mode: RemovalMode,
-        excluding excludedKeys: Set<String> = []
+        excluding excludedKeys: Set<String> = [],
+        includingEmpty: Bool = false
     ) -> DeletionPlan {
         var removals: [PlannedRemoval] = []
 
@@ -144,9 +146,16 @@ extension DeletionPlan {
             guard !finding.isAdviceOnly else { continue }
             guard selection.admits(finding) else { continue }
             guard !excludedKeys.contains(finding.target.key) else { continue }
+            // The Trash cannot be moved to the Trash. Emptying it is a
+            // permanent removal or it is nothing.
+            if finding.target.key == Catalog.trashKey && mode == .trash { continue }
 
             for located in finding.located {
-                guard located.total.reclaimable > 0 else { continue }
+                // Normally an empty place contributes no removal. The one
+                // caller that asks otherwise is emptying the Trash after
+                // filling it in the same run, when "empty now" says nothing
+                // about what will be there when its turn comes.
+                guard includingEmpty || located.total.reclaimable > 0 else { continue }
                 guard !ProtectedPaths.isDeletionBlocked(located.path)
                     || CatalogAccess.isPermittedException(located.path) else { continue }
                 guard let identity = Removal.identity(of: located.path) else { continue }
@@ -182,15 +191,15 @@ enum CatalogAccess {
     ///
     /// Emptying a container used to take everything in it. `~/Library/Caches`
     /// holds fourteen other catalog targets — Chrome's cache, Homebrew's
-    /// downloads, SwiftPM's — some of which cost a rebuild, so sweeping
+    /// downloads, SwiftPM's — some of which cost a rebuild, so cleaning
     /// "Application caches" by name reached targets nobody named, at tiers
     /// nobody approved, while the plan showed a figure that left their bytes
-    /// out. Holding these back means each target sweeps its own bytes and
-    /// nothing else, and the survey measures exactly what the sweep will take.
+    /// out. Holding these back means each target cleans its own bytes and
+    /// nothing else, and the survey measures exactly what the clean-up will take.
     ///
     /// The whole top-level entry is held, not just the nested path inside it:
     /// `Google` stays because `Google/Chrome` is a target. What else `Google`
-    /// holds is then swept by nobody, and counted by nobody either.
+    /// holds is then cleaned by nobody, and counted by nobody either.
     static func heldBack(under container: String, in catalog: [Target], excluding key: String) -> Set<String> {
         let prefix = container + "/"
         var held: Set<String> = []

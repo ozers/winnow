@@ -2,13 +2,13 @@ import AppKit
 import SwiftUI
 import WinnowKit
 
-/// What opens under the menu bar item: the answer, and a way to the rest.
+/// What opens under the menu bar item.
 ///
-/// It used to hold everything — every row, every explanation, the sweep
-/// review — and a glance at free space meant scrolling past all of it. A menu
-/// bar extra is for a glance. So this shows how much is free, how much could
-/// be freed, the three biggest things, and three commands. Everything else,
-/// including the one destructive action, lives in the window.
+/// Three things, top to bottom: how full the disk is, what one click would
+/// clean, and the button that starts it. The figure and the button describe
+/// the same thing — the number is what Clean Up would free with its defaults —
+/// so nothing here has to be read twice to be understood. Everything else is
+/// in the window.
 struct PopoverView: View {
     let state: AppState
 
@@ -16,111 +16,173 @@ struct PopoverView: View {
     private var monitor: SpaceMonitor { state.monitor }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(.horizontal, 14)
-                .padding(.top, 14)
-                .padding(.bottom, 12)
-
-            Divider().padding(.horizontal, 14)
-
-            summary
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-
-            Divider().padding(.horizontal, 14)
-
-            VStack(spacing: 0) {
-                MenuRow(title: "Open Winnow", shortcut: "⌘O") { state.openWindow() }
-                    .keyboardShortcut("o")
-                MenuRow(
-                    title: survey.isScanning ? "Scanning…" : "Scan Again",
-                    shortcut: "⌘R",
-                    isDisabled: survey.isScanning || !state.sweep.isIdle,
-                    action: survey.refresh
-                )
-                .keyboardShortcut("r")
-                Divider().padding(.horizontal, 8).padding(.vertical, 4)
-                MenuRow(title: "Quit Winnow", shortcut: "⌘Q") { NSApplication.shared.terminate(nil) }
-                    .keyboardShortcut("q")
-            }
-            .padding(6)
+        VStack(spacing: 12) {
+            disk
+            cleanCard
+            footer
         }
-        .frame(width: 300)
+        .padding(14)
+        .frame(width: 320)
+        // The menu bar window is glass, and whatever is behind it shows
+        // through the text. A material under the content keeps it legible
+        // over a busy page.
+        .background(.regularMaterial)
     }
 
-    // MARK: - Free space
+    // MARK: - Disk
 
     @ViewBuilder
-    private var header: some View {
+    private var disk: some View {
         if let space = monitor.space {
-            SpaceHeaderView(space: space, isLow: monitor.isLow)
+            let tint: Color = monitor.isLow ? .orange : .accentColor
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    IconTile(symbol: "internaldrive", tint: tint, size: 38)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(space.volumeName)
+                            .font(.headline)
+                        Text("\(ByteFormat.string(space.used)) of \(ByteFormat.string(space.total)) used")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(ByteFormat.string(space.strictlyFree))
+                            .font(.system(.title3, design: .rounded).weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(monitor.isLow ? .orange : .primary)
+                        Text("free")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                ShareBar(fraction: Double(space.used) / Double(max(space.total, 1)), tint: tint)
+            }
         } else if let failure = monitor.failure {
             Label(failure, systemImage: "exclamationmark.triangle")
                 .font(.callout)
                 .foregroundStyle(.orange)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             ProgressView().controlSize(.small)
         }
     }
 
-    // MARK: - What could be freed
+    // MARK: - What Clean Up would do
 
-    @ViewBuilder
-    private var summary: some View {
-        if survey.findings.isEmpty {
-            if survey.isScanning {
+    private var cleanCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if survey.findings.isEmpty {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Measuring…").foregroundStyle(.secondary)
-                }
-            } else {
-                Text("Nothing measured yet.").foregroundStyle(.secondary)
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ByteFormat.string(survey.reclaimableTotal))
-                        .font(.system(.title, design: .rounded).weight(.semibold))
-                        .monospacedDigit()
-                    Text("would be freed, and stay freed")
-                        .font(.callout)
+                    if survey.isScanning { ProgressView().controlSize(.small) }
+                    Text(survey.isScanning ? "Measuring…" : "Nothing measured yet")
                         .foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                let proposal = survey.proposal
+                if proposal.isEmpty {
+                    Label("Nothing to clean", systemImage: "sparkles")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(ByteFormat.string(proposal.bytes(enabling: CleanupProposal.defaultGroups)))
+                            .font(.system(size: 30, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                        Text("ready to clean")
+                            .foregroundStyle(.secondary)
+                    }
 
-                if !survey.lasting.isEmpty {
-                    VStack(spacing: 5) {
-                        ForEach(survey.lasting.prefix(3)) { finding in
-                            LargestRow(finding: finding) {
-                                state.openWindow(showing: .finding(finding.target.key))
+                    VStack(spacing: 8) {
+                        ForEach(proposal.buckets.filter { $0.bytes > 0 }) { bucket in
+                            HStack(spacing: 8) {
+                                IconTile(symbol: bucket.group.symbol, tint: bucket.group.tint, size: 24)
+                                Text(bucket.group == .trash ? "Trash" : bucket.group.title)
+                                Spacer(minLength: 8)
+                                Text(ByteFormat.string(bucket.bytes))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
                             }
+                            .font(.callout)
                         }
                     }
+
+                    // Opens the review. Nothing is touched by this click.
+                    Button(action: state.reviewCleanup) {
+                        Text("Clean Up…")
+                            .fontWeight(.medium)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(survey.isScanning || !state.cleanup.isIdle)
+                }
+
+                if proposal.undecidedBytes > 0 {
+                    Button {
+                        state.openWindow(showing: .overview)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text("\(ByteFormat.string(proposal.undecidedBytes)) more needs your say-so")
+                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                        }
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
+        }
+        .padding(12)
+        .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 14))
+    }
+
+    // MARK: - Footer
+
+    private var footer: some View {
+        HStack(spacing: 4) {
+            FooterButton(title: "Open Winnow", symbol: "macwindow") { state.openWindow() }
+                .keyboardShortcut("o")
+            Spacer()
+            FooterButton(title: nil, symbol: "arrow.clockwise", help: "Scan Again", action: survey.refresh)
+                .keyboardShortcut("r")
+                .disabled(survey.isScanning || !state.cleanup.isIdle)
+            FooterButton(title: nil, symbol: "power", help: "Quit Winnow") { NSApplication.shared.terminate(nil) }
+                .keyboardShortcut("q")
         }
     }
 }
 
-/// One of the three biggest items. Opens the window on that item.
-private struct LargestRow: View {
-    let finding: Finding
-    let open: () -> Void
+/// A quiet button for the bottom edge: a symbol, sometimes a word, a
+/// highlight under the pointer.
+private struct FooterButton: View {
+    let title: String?
+    let symbol: String
+    var help: String?
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        Button(action: open) {
-            HStack(spacing: 8) {
-                Text(finding.target.title)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                Text(ByteFormat.string(finding.total.reclaimable))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                if let title { Text(title) }
             }
             .font(.callout)
+            .foregroundStyle(isEnabled ? .secondary : .quaternary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(Color.primary.opacity(isHovered && isEnabled ? 0.08 : 0), in: .rect(cornerRadius: 7))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help("Show in Winnow")
+        .onHover { isHovered = $0 }
+        .help(help ?? title ?? "")
+        .accessibilityLabel(help ?? title ?? "")
     }
 }

@@ -15,7 +15,7 @@ public struct Finding: Sendable, Identifiable {
     /// let the scan open is absent, because its size is unknown.
     ///
     /// ``RefillLedger`` compares against this rather than ``located``: the
-    /// baseline it recorded after a sweep was a raw scan too, and two readings
+    /// baseline it recorded after a clean-up was a raw scan too, and two readings
     /// only mean something side by side if they came from the same instrument.
     public var asScanned: [String: ByteTotal] = [:]
 
@@ -53,7 +53,7 @@ public struct TargetSurvey: Sendable {
     ///
     /// Nesting is handled earlier, in ``measure(_:among:)``: a container is
     /// measured without the entries that belong to other targets, because
-    /// that is exactly what sweeping it takes. What is left here is the exact
+    /// that is exactly what cleaning it takes. What is left here is the exact
     /// duplicate — the same path named by two targets — which keeps its bytes
     /// in the first and contributes nothing to the second.
     static func removingOverlap(in findings: [Finding]) -> [Finding] {
@@ -138,7 +138,7 @@ public struct TargetSurvey: Sendable {
     }
 
     /// `~/Library/Application Support` is on the never-delete floor, but a few
-    /// cache subfolders inside it are legitimately sweepable. Those are allowed
+    /// cache subfolders inside it are legitimately cleanable. Those are allowed
     /// through by exact prefix and nothing else — the exception list cannot be
     /// widened by a catalog entry.
     private static let cacheExceptions: [String] = [

@@ -87,41 +87,6 @@ struct DetailField: View {
     }
 }
 
-/// A row in the popover that behaves like a menu item: full width, highlights
-/// under the pointer, optional shortcut hint at the trailing edge.
-struct MenuRow: View {
-    let title: String
-    var shortcut: String?
-    var isDisabled = false
-    let action: () -> Void
-
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack {
-                Text(title)
-                Spacer()
-                if let shortcut {
-                    Text(shortcut)
-                        .foregroundStyle(isHovered && !isDisabled ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.tertiary))
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .foregroundStyle(isHovered && !isDisabled ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .background(
-                isHovered && !isDisabled ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.clear),
-                in: .rect(cornerRadius: 5)
-            )
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .onHover { isHovered = $0 }
-    }
-}
-
 extension Finding {
     /// Explains a gap between the three size figures, when there is one worth
     /// a sentence. Silent otherwise, so the common case stays uncluttered.

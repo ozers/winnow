@@ -12,12 +12,17 @@ struct FindingDetailPane: View {
     let reading: RefillReading?
     /// Share of everything that can be freed, when this item is part of it.
     let shareOfTotal: Double?
+    /// Removes this one item, once confirmed. `nil` when Winnow cannot.
+    let remove: (() -> Void)?
+
+    @State private var confirmsRemoval = false
 
     // Starts open only when the snapshot harness asks, so the expanded
     // layout can be looked at too.
     @State private var showsMore = AppSnapshots.expandsMore
 
     private var target: Target { finding.target }
+    private var isTrash: Bool { target.key == Catalog.trashKey }
 
     var body: some View {
         Form {
@@ -50,7 +55,7 @@ struct FindingDetailPane: View {
             }
 
             if let reading {
-                Section("Since your last sweep") {
+                Section("Since your last clean-up") {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(reading.observation.shortSummary)
                         ShareBar(fraction: reading.observation.fraction, tint: .orange)
@@ -96,11 +101,31 @@ struct FindingDetailPane: View {
             }
 
             Section {
-                MoreButton(isExpanded: $showsMore)
-                    .frame(maxWidth: .infinity, alignment: .center)
+                HStack {
+                    MoreButton(isExpanded: $showsMore)
+                    Spacer()
+                    // The way to the things Clean Up will not touch: one
+                    // item, named and confirmed.
+                    if remove != nil, finding.total.reclaimable > 0 {
+                        Button(isTrash ? "Empty Trash…" : "Move to Trash…", role: .destructive) {
+                            confirmsRemoval = true
+                        }
+                    }
+                }
             }
         }
         .formStyle(.grouped)
+        .confirmationDialog(
+            isTrash
+                ? "Empty the Trash?"
+                : "Move \(target.title) to the Trash?",
+            isPresented: $confirmsRemoval
+        ) {
+            Button(isTrash ? "Empty Trash" : "Move to Trash", role: .destructive) { remove?() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(isTrash ? "This cannot be undone." : target.consequence)
+        }
     }
 
     private var header: some View {

@@ -11,7 +11,7 @@ struct MainWindowView: View {
     let state: AppState
 
     private var survey: SurveyModel { state.survey }
-    private var sweep: SweepModel { state.sweep }
+    private var cleanup: CleanupModel { state.cleanup }
 
     var body: some View {
         @Bindable var navigation = state.navigation
@@ -46,25 +46,24 @@ struct MainWindowView: View {
         .toolbar {
             ToolbarItem {
                 Button("Scan Again", systemImage: "arrow.clockwise", action: survey.refresh)
-                    .disabled(survey.isScanning || !sweep.isIdle)
+                    .disabled(survey.isScanning || !cleanup.isIdle)
                     .help("Measure everything again. Scanning only reads.")
             }
             ToolbarItem(placement: .primaryAction) {
                 // Named for what the click does, which is measure and show.
                 // The button that moves anything is in the sheet and says so.
-                Button("Review Sweep…", systemImage: "trash", action: sweep.review)
+                Button("Clean Up…", systemImage: "sparkles", action: cleanup.review)
                     .labelStyle(.titleAndIcon)
-                    .disabled(!sweep.isIdle || survey.isScanning)
+                    .disabled(!cleanup.isIdle || survey.isScanning)
                     .help("See what Winnow would move to the Trash. Nothing moves until you confirm.")
             }
         }
         // A sheet, now that there is a real window to hang it on. The popover
         // could not hold one: its window closes whenever focus leaves.
-        .sheet(isPresented: sweepIsPresented) {
-            SweepPanelView(sweep: sweep)
-                .padding(8)
+        .sheet(isPresented: cleanupIsPresented) {
+            CleanupSheet(cleanup: cleanup)
                 .frame(width: 460)
-                .interactiveDismissDisabled(sweep.isBusy)
+                .interactiveDismissDisabled(cleanup.isBusy)
         }
     }
 
@@ -76,7 +75,8 @@ struct MainWindowView: View {
                 FindingDetailPane(
                     finding: finding,
                     reading: survey.reading(for: key),
-                    shareOfTotal: share(of: finding)
+                    shareOfTotal: share(of: finding),
+                    remove: finding.isAdviceOnly ? nil : { cleanup.remove(finding.target) }
                 )
                     // A new item starts at the top, not wherever the last one
                     // was scrolled to.
@@ -110,12 +110,12 @@ struct MainWindowView: View {
         return "Scanned \(finishedAt.formatted(.relative(presentation: .named)))"
     }
 
-    private var sweepIsPresented: Binding<Bool> {
+    private var cleanupIsPresented: Binding<Bool> {
         Binding(
-            get: { !sweep.isIdle },
-            // `cancel` refuses while a sweep is running, so the sheet cannot
+            get: { !cleanup.isIdle },
+            // `cancel` refuses while a clean-up is running, so the sheet cannot
             // be dismissed out from under one.
-            set: { if !$0 { sweep.cancel() } }
+            set: { if !$0 { cleanup.cancel() } }
         )
     }
 }

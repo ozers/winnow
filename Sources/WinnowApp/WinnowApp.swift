@@ -23,9 +23,9 @@ struct WinnowApp: App {
                 // exists for the whole life of the app; the popover's contents
                 // are torn down every time it closes.
                 .task {
-                    // The sweep outlives the views, so what it changed has to
+                    // The clean-up outlives the views, so what it changed has to
                     // be re-measured from out here too.
-                    state.sweep.didSweep = { state.survey.refresh() }
+                    state.cleanup.didClean = { state.survey.refresh() }
                     // One survey at launch, so opening the popover shows an
                     // answer rather than a button. The scan only reads, and it
                     // runs off the main actor, so paying for it unasked costs

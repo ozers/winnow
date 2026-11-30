@@ -28,7 +28,7 @@ final class AppState {
 
     let monitor: SpaceMonitor
     let survey: SurveyModel
-    let sweep: SweepModel
+    let cleanup: CleanupModel
     let navigation = Navigation()
 
     private(set) lazy var mainWindow = MainWindowController(state: self)
@@ -36,11 +36,11 @@ final class AppState {
     init(
         monitor: SpaceMonitor = SpaceMonitor(),
         survey: SurveyModel = SurveyModel(),
-        sweep: SweepModel = SweepModel()
+        cleanup: CleanupModel = CleanupModel()
     ) {
         self.monitor = monitor
         self.survey = survey
-        self.sweep = sweep
+        self.cleanup = cleanup
     }
 
     func openWindow(showing pane: Pane? = nil) {
@@ -50,9 +50,9 @@ final class AppState {
 
     /// Opens the window and starts a review there. A deletion is confirmed in
     /// a sheet on a real window, never in the popover.
-    func reviewSweep() {
+    func reviewCleanup() {
         mainWindow.show()
-        sweep.review()
+        cleanup.review()
     }
 }
 

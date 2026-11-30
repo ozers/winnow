@@ -11,7 +11,7 @@ import WinnowKit
 /// renders the same views with real measured data and writes them to disk,
 /// where anyone — including an agent with no access to the screen — can look.
 ///
-/// The popover and the sweep sheet are plain SwiftUI and go through
+/// The popover and the clean-up sheet are plain SwiftUI and go through
 /// `ImageRenderer`. The window is a sidebar, a list and grouped forms, all
 /// AppKit-backed, which `ImageRenderer` draws as placeholders; so the real
 /// window is built, laid out without being shown, and asked to draw itself.
@@ -33,41 +33,55 @@ enum AppSnapshots {
         let findings = TargetSurvey().run()
         let readings = RefillReading.all(in: findings, ledger: RefillLedger.load())
 
-        func state(sweep: SweepModel = SweepModel()) -> AppState {
+        func state(cleanup: CleanupModel = CleanupModel()) -> AppState {
             let monitor = SpaceMonitor()
             monitor.refresh()
             return AppState(
                 monitor: monitor,
                 survey: SurveyModel(findings: findings, refillReadings: readings, finishedAt: .now),
-                sweep: sweep
+                cleanup: cleanup
             )
         }
 
         // The popover.
         for scheme in [ColorScheme.light, .dark] {
-            render(PopoverView(state: state()), width: 300, named: "popover-\(name(scheme))", scheme: scheme, in: base)
+            render(PopoverView(state: state()), width: 320, named: "popover-\(name(scheme))", scheme: scheme, in: base)
         }
 
-        // The sweep sheet's states.
-        let offered = DeletionPlan.Selection.selfRebuilding
-            .offered(from: findings)
-            .filter { $0.total.reclaimable > 0 }
-        let plan = DeletionPlan.build(from: findings, selecting: .selfRebuilding, mode: .trash)
-        var phases: [(String, SweepModel.Phase)] = [
-            ("sweep-review", .reviewing(plan, offered: offered)),
-            ("sweep-running", .running),
-            ("sweep-nothing", .nothingToDo),
-            ("sweep-failed", .failed("The plan changed between being shown and being run.")),
+        // The clean-up sheet's states.
+        let proposal = CleanupProposal(findings: findings)
+        let defaults = CleanupProposal.defaultGroups
+        var phases: [(String, CleanupModel.Phase, Set<CleanupProposal.Group>)] = [
+            ("cleanup-review", .reviewing(proposal, proposal.plans(enabling: defaults)), defaults),
+            ("cleanup-review-trash-off", .reviewing(proposal, proposal.plans(enabling: [.caches])), [.caches]),
+            ("cleanup-running", .running("Cleaning up…"), defaults),
+            ("cleanup-nothing", .nothingToDo, defaults),
+            ("cleanup-failed", .failed("The plan changed between being shown and being run."), defaults),
         ]
-        // A dry run produces a real report shape with nothing removed, which is
-        // the honest way to see this layout without deleting to see it. The
-        // figures in it are therefore zero, and that is the point.
-        if let report = try? DeletionEngine().execute(plan: plan, approving: plan.digest, dryRun: true) {
-            phases.append(("sweep-finished-dryrun", .finished(report)))
+        // The one invented figure in this harness. A process without Full Disk
+        // Access cannot read the Trash, so the real survey never produces the
+        // Trash row; this puts 8 GB in it to see that layout, and the file
+        // name says so.
+        var withTrash = findings
+        if let index = withTrash.firstIndex(where: { $0.target.key == Catalog.trashKey }) {
+            var invented = ByteTotal()
+            invented.reclaimable = 8_000_000_000
+            let path = withTrash[index].located.first?.path ?? NSHomeDirectory() + "/.Trash"
+            withTrash[index].located = [(path, invented)]
+            withTrash[index].gaps = []
+            let synthetic = CleanupProposal(findings: withTrash)
+            phases.append(("cleanup-review-SYNTHETIC-trash", .reviewing(synthetic, synthetic.plans(enabling: defaults)), defaults))
         }
-        for (name, phase) in phases {
+
+        // A dry run produces a real report shape with nothing removed, which is
+        // the honest way to see this layout without deleting to see it.
+        let plan = proposal.plans(enabling: [.caches]).toTrash
+        if let report = try? DeletionEngine().execute(plan: plan, approving: plan.digest, dryRun: true) {
+            phases.append(("cleanup-finished-dryrun", .finished(CleanupResult(trashed: report, emptied: nil)), defaults))
+        }
+        for (name, phase, enabled) in phases {
             render(
-                SweepPanelView(sweep: SweepModel(phase: phase)).padding(8),
+                CleanupSheet(cleanup: CleanupModel(phase: phase, enabled: enabled)),
                 width: 460,
                 named: name,
                 scheme: .light,

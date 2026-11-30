@@ -163,7 +163,7 @@ import Testing
             try makeCache(at: cache)
             let plan = try plan(for: cache, mode: .permanent)
 
-            // Something replaces the directory between the scan and the sweep:
+            // Something replaces the directory between the scan and the clean-up:
             // a build finishes, a tool recreates its cache. The new directory
             // has a different inode and was never measured.
             try FileManager.default.removeItem(atPath: cache)
@@ -274,10 +274,10 @@ import Testing
 
     // MARK: - Selection policy
 
-    @Test("a bulk sweep never reaches the tiers that need a human")
+    @Test("a bulk clean-up never reaches the tiers that need a human")
     func bulkSelectionExcludesRiskyTiers() {
         let risky = Catalog.targets.filter { $0.tier == .userDecision || $0.tier == .explicit }
-        #expect(!risky.isEmpty, "the catalog should contain items a sweep must not touch")
+        #expect(!risky.isEmpty, "the catalog should contain items a clean-up must not touch")
 
         for target in risky {
             let finding = Finding(target: target, located: [], gaps: [])
@@ -316,7 +316,7 @@ import Testing
     private func denyDelete(_ path: String) { setACL("+a", on: path) }
     private func allowDelete(_ path: String) { setACL("-a", on: path) }
 
-    /// The bug this pins down shipped and was found on a real disk: the sweep
+    /// The bug this pins down shipped and was found on a real disk: the clean-up
     /// refused `~/Library/Caches` with "Operation not permitted" because it
     /// tried to rename the directory itself. No permission fixes that — Full
     /// Disk Access included, since an ACL is not a TCC check. The only way in

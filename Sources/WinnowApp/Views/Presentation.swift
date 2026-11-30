@@ -2,7 +2,7 @@ import SwiftUI
 import WinnowKit
 
 // How catalog facts are drawn. Nothing here decides anything: the tier, the
-// refill class and the sweep selection all come from WinnowKit, and this only
+// refill class and the clean-up selection all come from WinnowKit, and this only
 // picks a symbol, a colour and three words for each.
 
 extension Tier {
@@ -83,8 +83,8 @@ extension Finding {
     /// How this item is removed, in three words and a symbol.
     var removal: (label: String, symbol: String) {
         if isAdviceOnly { return ("Its own tool", "wrench.and.screwdriver") }
-        let offered = DeletionPlan.Selection.selfRebuilding.offered(from: [self])
-        return offered.isEmpty ? ("Command line", "terminal") : ("Review Sweep", "trash")
+        if !CleanupProposal(findings: [self]).isEmpty { return ("Clean Up", "sparkles") }
+        return ("Your say-so", "hand.tap")
     }
 }
 
@@ -161,5 +161,43 @@ struct ShareBar: View {
             }
         }
         .frame(height: 6)
+    }
+}
+
+extension CleanupProposal.Group {
+    var title: String {
+        switch self {
+        case .trash: return "Empty the Trash"
+        case .caches: return "Caches"
+        case .rebuilds: return "Build caches"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .trash: return "trash"
+        case .caches: return "arrow.triangle.2.circlepath"
+        case .rebuilds: return "shippingbox"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .trash: return .red
+        case .caches: return .green
+        case .rebuilds: return .blue
+        }
+    }
+
+    /// One short line. For the Trash it is the consequence, because that is
+    /// the one group where the consequence cannot be taken back; for the
+    /// others it is what is in them.
+    func caption(for bucket: CleanupProposal.Bucket) -> String {
+        switch self {
+        case .trash:
+            return "For good. This is what frees the space."
+        case .caches, .rebuilds:
+            return bucket.findings.map(\.target.title).joined(separator: ", ")
+        }
     }
 }

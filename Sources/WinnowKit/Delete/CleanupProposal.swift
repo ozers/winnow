@@ -1,0 +1,153 @@
+import Foundation
+
+/// What a one-click clean-up would do, decided by kind rather than by row.
+///
+/// The app used to offer a tick box per item, which asks the user to make the
+/// judgement the catalog already made. This groups the measured findings into
+/// the three things a person actually decides between, with the defaults a
+/// careful person would pick, and leaves everything that needs real judgement
+/// out entirely.
+public struct CleanupProposal: Sendable {
+
+    public enum Group: String, Sendable, CaseIterable {
+        /// Caches their own tool refills unprompted. Nothing is asked of the
+        /// user afterwards.
+        case caches
+        /// What is already in the Trash. The user threw these away once
+        /// already — and it is the one group that cannot be undone.
+        case trash
+        /// Caches that come back at the cost of a download or a rebuild. The
+        /// cost is time on the next build, never data.
+        case rebuilds
+    }
+
+    public struct Bucket: Sendable, Identifiable {
+        public var id: Group { group }
+        public var group: Group
+        public var findings: [Finding]
+        public var bytes: Int64 {
+            findings.reduce(0) { $0 + $1.total.reclaimable }
+        }
+    }
+
+    /// Everything, by default. A clean-up that leaves the rebuildable caches
+    /// behind frees a couple of hundred megabytes on a disk holding gigabytes
+    /// of them, and a cleaning tool that does that is not doing its job. What
+    /// these three groups have in common is that nothing in them is lost:
+    /// caches come back, and the Trash holds only what was already thrown
+    /// away. Anything that could lose data is in no group at all.
+    public static let defaultGroups: Set<Group> = [.caches, .trash, .rebuilds]
+
+    /// Groups with something in them, in the order they are shown.
+    public let buckets: [Bucket]
+
+    /// Measured space that stays freed but belongs to no group: simulator
+    /// data, virtual devices, anything only the user can judge. Never part of
+    /// a clean-up, and reported so the headline is not mistaken for the whole.
+    public let undecidedBytes: Int64
+
+    private let findings: [Finding]
+
+    public init(findings: [Finding]) {
+        self.findings = findings
+
+        func measured(_ list: [Finding]) -> [Finding] {
+            list.filter { $0.total.reclaimable > 0 }
+        }
+        let caches = measured(DeletionPlan.Selection.selfRebuilding.offered(from: findings))
+        let cacheKeys = Set(caches.map(\.target.key))
+        let rebuilds = measured(DeletionPlan.Selection.includingRebuilds.offered(from: findings))
+            .filter { !cacheKeys.contains($0.target.key) }
+        // The Trash is offered whenever it can be read, even when it is
+        // empty: caches are moved into it by this same clean-up, and without
+        // the switch there would be no way to say "and then free the space".
+        let trash = findings.filter { finding in
+            guard finding.target.key == Catalog.trashKey, !finding.located.isEmpty else { return false }
+            let paths = Set(finding.located.map(\.path))
+            return !finding.gaps.contains { $0.reason == .permissionDenied && paths.contains($0.path) }
+        }
+
+        let all = [
+            Bucket(group: .trash, findings: trash),
+            Bucket(group: .caches, findings: caches),
+            Bucket(group: .rebuilds, findings: rebuilds),
+        ]
+        self.buckets = all.filter { !$0.findings.isEmpty }
+
+        let grouped = all.reduce(0) { $0 + $1.bytes }
+        self.undecidedBytes = max(0, SurveyTotals(findings).lasting - grouped)
+    }
+
+    /// Nothing to clean: no group holds anything. An empty Trash on its own
+    /// is not something to offer.
+    public var isEmpty: Bool { buckets.allSatisfy { $0.bytes == 0 } }
+
+    public func bucket(_ group: Group) -> Bucket? {
+        buckets.first { $0.group == group }
+    }
+
+    /// What the given groups hold between them.
+    public func bytes(enabling groups: Set<Group>) -> Int64 {
+        buckets.filter { groups.contains($0.group) }.reduce(0) { $0 + $1.bytes }
+    }
+
+    // MARK: - Plans
+
+    /// The two things a clean-up can do, kept as two plans because they are
+    /// two different promises: one can be undone and one cannot.
+    public struct Plans: Sendable {
+        /// Caches, moved to the Trash.
+        public var toTrash: DeletionPlan
+        /// The Trash, emptied. `nil` when that group is off.
+        public var emptyTrash: DeletionPlan?
+
+        public init(toTrash: DeletionPlan, emptyTrash: DeletionPlan?) {
+            self.toTrash = toTrash
+            self.emptyTrash = emptyTrash
+        }
+
+        public var isEmpty: Bool {
+            toTrash.isEmpty && (emptyTrash?.isEmpty ?? true)
+        }
+
+        public var emptiesTrash: Bool {
+            !(emptyTrash?.isEmpty ?? true)
+        }
+    }
+
+    /// Builds the plans for the given groups.
+    ///
+    /// The tier gate stays ``DeletionPlan/Selection``: groups can only narrow
+    /// what a selection admits, so no switch here can reach an item a bulk
+    /// clean-up is not allowed to touch. The Trash is the single exception, named
+    /// by key, because emptying it is the one explicit request this makes.
+    public func plans(enabling groups: Set<Group>) -> Plans {
+        let cacheKeys = Set(bucket(.caches)?.findings.map(\.target.key) ?? [])
+
+        let toTrash: DeletionPlan
+        switch (groups.contains(.caches), groups.contains(.rebuilds)) {
+        case (true, true):
+            toTrash = DeletionPlan.build(from: findings, selecting: .includingRebuilds, mode: .trash)
+        case (false, true):
+            toTrash = DeletionPlan.build(from: findings, selecting: .includingRebuilds, mode: .trash, excluding: cacheKeys)
+        case (true, false):
+            toTrash = DeletionPlan.build(from: findings, selecting: .selfRebuilding, mode: .trash)
+        case (false, false):
+            toTrash = DeletionPlan(removals: [])
+        }
+
+        // Planned even when the Trash is empty now, provided this run is
+        // about to put something in it.
+        let trashHoldsSomething = (bucket(.trash)?.bytes ?? 0) > 0
+        let emptyTrash = groups.contains(.trash) && bucket(.trash) != nil && (trashHoldsSomething || !toTrash.isEmpty)
+            ? DeletionPlan.build(
+                from: findings,
+                selecting: .keys([Catalog.trashKey]),
+                mode: .permanent,
+                includingEmpty: true
+            )
+            : nil
+
+        return Plans(toTrash: toTrash, emptyTrash: emptyTrash)
+    }
+}

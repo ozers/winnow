@@ -203,7 +203,7 @@ private let recordedMdutil = """
         #expect(report.level == .low)
         #expect(report.risks.contains { $0.contains("update") })
         #expect(report.risks.contains { $0.contains("Swap already takes") })
-        #expect(report.remedies.map(\.command) == ["winnow sweep"])
+        #expect(report.remedies.map(\.command) == ["winnow clean"])
     }
 
     @Test("snapshot advice appears only when there are snapshots to thin")

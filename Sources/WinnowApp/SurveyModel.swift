@@ -12,7 +12,7 @@ final class SurveyModel {
     /// Name of the target currently being measured, for the progress line.
     private(set) var measuring: String?
 
-    /// What came back since each target was last swept, measured on this Mac.
+    /// What came back since each target was last cleaned, measured on this Mac.
     private(set) var refillReadings: [RefillReading] = []
 
     private var scan: Task<Void, Never>?
@@ -40,6 +40,10 @@ final class SurveyModel {
         findings.filter { !$0.isAdviceOnly && !$0.target.refill.isWorthCounting && $0.total.reclaimable > 0 }
     }
 
+    /// What Clean Up would offer, from the last survey. The sheet measures
+    /// afresh before anything is touched; this is for showing the figure.
+    var proposal: CleanupProposal { CleanupProposal(findings: findings) }
+
     func finding(_ key: String) -> Finding? {
         findings.first { $0.target.key == key }
     }
@@ -54,7 +58,7 @@ final class SurveyModel {
     static let noiseThreshold: Int64 = 10_000_000
 
     /// Items Winnow could delete, largest first.
-    var sweepable: [Finding] {
+    var cleanable: [Finding] {
         findings.filter { !$0.isAdviceOnly && $0.total.reclaimable >= Self.noiseThreshold }
     }
 
@@ -79,7 +83,7 @@ final class SurveyModel {
     }
 
     /// Everything measurable that stays freed, including the rows too small to
-    /// show, so the headline figure matches what a sweep would actually leave
+    /// show, so the headline figure matches what a clean-up would actually leave
     /// freed. Caches that refill within minutes are in ``totals``.
     var reclaimableTotal: Int64 { totals.lasting }
 

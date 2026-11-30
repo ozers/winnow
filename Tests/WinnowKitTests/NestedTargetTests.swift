@@ -3,7 +3,7 @@ import Testing
 @testable import WinnowKit
 
 /// `~/Library/Caches` is a target, and fourteen other targets live inside it.
-/// Sweeping the container by name once took all of them — rebuild-cost ones
+/// Cleaning the container by name once took all of them — rebuild-cost ones
 /// included — while the plan showed a figure that left their bytes out: 7,6 MB
 /// approved, 280 MB moved. These tests hold each target to its own bytes.
 @Suite struct NestedTargetTests {
@@ -71,8 +71,8 @@ import Testing
         }
     }
 
-    @Test("sweeping the container by name leaves another target's folder alone")
-    func sweepLeavesNestedTarget() throws {
+    @Test("cleaning the container by name leaves another target's folder alone")
+    func cleanLeavesNestedTarget() throws {
         try withScratch { root in
             let (catalog, caches) = try layout(root)
             let findings = TargetSurvey().run(targets: catalog)
@@ -81,7 +81,7 @@ import Testing
                 .execute(plan: plan, approving: plan.digest, dryRun: false)
 
             let fm = FileManager.default
-            #expect(fm.fileExists(atPath: caches + "/Google/Chrome/c.bin"), "an unnamed rebuild-cost target was swept")
+            #expect(fm.fileExists(atPath: caches + "/Google/Chrome/c.bin"), "an unnamed rebuild-cost target was cleaned")
             #expect(fm.fileExists(atPath: caches + "/Google/Other/o.bin"))
             #expect(!fm.fileExists(atPath: caches + "/loose.bin"))
             #expect(!fm.fileExists(atPath: caches + "/Tool"))

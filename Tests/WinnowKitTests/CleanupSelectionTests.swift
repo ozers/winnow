@@ -3,13 +3,13 @@ import Testing
 @testable import WinnowKit
 
 /// The menu bar app offers tick boxes. These hold the two things that must be
-/// true for that to be safe: unticking can only narrow the sweep, and a plan
+/// true for that to be safe: unticking can only narrow the clean-up, and a plan
 /// the user changed is not the plan they already approved.
-@Suite struct SweepSelectionTests {
+@Suite struct CleanupSelectionTests {
 
     private func withScratch(_ body: (String) throws -> Void) throws {
         let base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("winnow-sweep-\(UUID().uuidString)")
+            .appendingPathComponent("winnow-clean-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: base) }
         try body(base.path.hasPrefix("/var/")
@@ -66,7 +66,7 @@ import Testing
     /// The reason the app builds its tick boxes from `offered(from:)` and not
     /// from the survey: a riskier target must stay unreachable from a click,
     /// whatever is passed as excluded.
-    @Test("exclusion cannot widen a sweep past what the selection admits")
+    @Test("exclusion cannot widen a clean-up past what the selection admits")
     func exclusionCannotWiden() throws {
         try withScratch { root in
             let safe = try finding(at: root + "/safe", key: "safe", tier: .regenerating)
@@ -100,7 +100,7 @@ import Testing
         }
     }
 
-    /// The approval digest is the whole mechanism behind a GUI sweep: the user
+    /// The approval digest is the whole mechanism behind a GUI clean: the user
     /// looks at a list, and only that list can run. Changing a tick has to
     /// change the digest, or an approval would survive the edit.
     @Test("changing a tick changes the digest the engine will accept")

@@ -1,0 +1,287 @@
+import AppKit
+import SwiftUI
+import WinnowKit
+
+/// The review-and-carry-out sheet on the window.
+///
+/// The user decides by kind, not by row: three groups, each a switch, each
+/// already set the way a careful person would set it. One figure says what
+/// the switches add up to, and the button under it says exactly what happens.
+struct CleanupSheet: View {
+    let cleanup: CleanupModel
+
+    // Starts open only when the snapshot harness asks.
+    @State private var showsMore = AppSnapshots.expandsMore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            switch cleanup.phase {
+            case .idle:
+                EmptyView()
+            case .nothingToDo:
+                message(
+                    symbol: "sparkles",
+                    tint: .green,
+                    title: "Nothing to clean",
+                    detail: "Everything Winnow can clear is already empty."
+                )
+            case .preparing:
+                working("Measuring…")
+            case .reviewing(let proposal, let plans):
+                review(proposal: proposal, plans: plans)
+            case .running(let label):
+                working(label)
+            case .finished(let result):
+                finished(result)
+            case .failed(let reason):
+                message(
+                    symbol: "exclamationmark.triangle.fill",
+                    tint: .orange,
+                    title: "The clean-up did not run",
+                    detail: "Nothing was moved. \(reason)"
+                )
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Review
+
+    private func review(proposal: CleanupProposal, plans: CleanupProposal.Plans) -> some View {
+        let enabled = cleanup.enabled
+        let bytes = proposal.bytes(enabling: enabled)
+        let emptiesTrash = enabled.contains(.trash) && proposal.bucket(.trash) != nil
+
+        return VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(ByteFormat.string(bytes))
+                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                // With the Trash emptied the space really comes back. Without
+                // it nothing is free yet, and the line says which.
+                Text(emptiesTrash ? "will be freed" : "will move to the Trash")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(spacing: 8) {
+                ForEach(proposal.buckets) { bucket in
+                    GroupRow(
+                        bucket: bucket,
+                        isOn: enabled.contains(bucket.group),
+                        toggle: { cleanup.toggle(bucket.group) }
+                    )
+                }
+            }
+
+            if showsMore {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Caches go to the Trash, so they can be put back until it is emptied. Emptying the Trash cannot be undone.")
+                    if proposal.undecidedBytes > 0 {
+                        Text("\(ByteFormat.string(proposal.undecidedBytes)) more is in things only you can judge, such as simulator data or virtual devices. Clean Up never touches those; remove them one at a time from the list.")
+                    }
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 8) {
+                MoreButton(isExpanded: $showsMore)
+                Spacer()
+                Button("Cancel", action: cleanup.cancel)
+                    .keyboardShortcut(.cancelAction)
+                // The label says the irreversible half out loud whenever it
+                // is part of what the click does.
+                Button(emptiesTrash ? "Clean Up & Empty Trash" : "Clean Up", action: cleanup.apply)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(plans.isEmpty)
+            }
+        }
+    }
+
+    // MARK: - Afterwards
+
+    @ViewBuilder
+    private func finished(_ result: CleanupResult) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if result.nothingMoved {
+                headline(symbol: "exclamationmark.circle.fill", tint: .orange, title: "Nothing was moved", detail: nil)
+            } else if result.emptiedTrash {
+                // What the volume says, not what was planned. When macOS has
+                // not caught up, say so rather than print a made-up figure.
+                if let freed = result.observedFreed, freed > 0 {
+                    headline(symbol: "checkmark.circle.fill", tint: .green, title: "\(ByteFormat.string(freed)) freed", detail: nil)
+                } else {
+                    headline(
+                        symbol: "checkmark.circle.fill",
+                        tint: .green,
+                        title: "Cleaned up",
+                        detail: "macOS has not released the space yet. It can take a moment."
+                    )
+                }
+            } else {
+                headline(
+                    symbol: "checkmark.circle.fill",
+                    tint: .green,
+                    title: "\(ByteFormat.string(result.trashedBytes)) moved to the Trash",
+                    // Without this, a free-space figure that has not budged
+                    // reads as a failure.
+                    detail: "Free space changes when you empty the Trash."
+                )
+            }
+
+            if showsMore || result.nothingMoved {
+                details(result)
+            }
+
+            HStack(spacing: 8) {
+                if result.hasDetails && !result.nothingMoved {
+                    MoreButton(isExpanded: $showsMore)
+                }
+                Spacer()
+                if !result.nothingMoved && !result.emptiedTrash {
+                    Button("Open Trash", action: openTrash)
+                }
+                Button("Done", action: cleanup.cancel)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func details(_ result: CleanupResult) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(result.partial, id: \.path) { outcome in
+                // Counted, never weighed, when macOS would not open them:
+                // calling them zero is the one thing this tool must not do.
+                let unknown = outcome.unmeasuredSkipped.count == outcome.skipped.count
+                Text("\(abbreviated(outcome.path)): \(outcome.skipped.count) \(outcome.skipped.count == 1 ? "entry" : "entries") stayed\(unknown ? ", size unknown" : outcome.skippedBytes > 0 ? ", holding \(ByteFormat.string(outcome.skippedBytes))" : "")")
+            }
+            ForEach(result.refused, id: \.path) { outcome in
+                if case .refused(let reason) = outcome.result {
+                    Text("\(abbreviated(outcome.path)): \(reason.explanation)")
+                }
+            }
+            ForEach(result.leftovers, id: \.self) { leftover in
+                Label(leftover, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            }
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: - Pieces
+
+    private func working(_ label: String) -> some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            Text(label).font(.title3)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
+    }
+
+    private func headline(symbol: String, tint: Color, title: String, detail: String?) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 34))
+                .foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.title2.weight(.semibold))
+                if let detail {
+                    Text(detail)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func message(symbol: String, tint: Color, title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            headline(symbol: symbol, tint: tint, title: title, detail: detail)
+            HStack {
+                Spacer()
+                Button("Done", action: cleanup.cancel)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
+    private func abbreviated(_ path: String) -> String {
+        (path as NSString).abbreviatingWithTildeInPath
+    }
+
+    private func openTrash() {
+        let trash = FileManager.default.urls(for: .trashDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory() + "/.Trash")
+        NSWorkspace.shared.open(trash)
+    }
+}
+
+/// One group in the review: what it is, what it holds, and its switch.
+///
+/// The whole row is the control, and the switch is drawn in SwiftUI rather
+/// than with `Toggle`, whose AppKit control the snapshot harness cannot draw —
+/// which would leave the controls on a destructive screen as the one thing
+/// the snapshots could not show.
+private struct GroupRow: View {
+    let bucket: CleanupProposal.Bucket
+    let isOn: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 12) {
+                IconTile(symbol: bucket.group.symbol, tint: isOn ? bucket.group.tint : .gray, size: 36)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(bucket.group.title)
+                        .fontWeight(.medium)
+                    Text(bucket.group.caption(for: bucket))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                Spacer(minLength: 8)
+                // An empty Trash has no figure of its own: the switch is
+                // there for what this clean-up is about to put in it.
+                if bucket.bytes > 0 {
+                    Text(ByteFormat.string(bucket.bytes))
+                        .monospacedDigit()
+                        .foregroundStyle(isOn ? .primary : .tertiary)
+                }
+                SwitchGlyph(isOn: isOn)
+            }
+            .padding(10)
+            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+        .accessibilityLabel("\(bucket.group.title), \(ByteFormat.string(bucket.bytes)), \(isOn ? "on" : "off")")
+    }
+}
+
+/// A switch, drawn.
+struct SwitchGlyph: View {
+    let isOn: Bool
+
+    var body: some View {
+        Capsule()
+            .fill(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
+            .frame(width: 38, height: 22)
+            .overlay(alignment: isOn ? .trailing : .leading) {
+                Circle()
+                    .fill(.white)
+                    .shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
+                    .padding(2)
+            }
+            .animation(.snappy(duration: 0.18), value: isOn)
+    }
+}

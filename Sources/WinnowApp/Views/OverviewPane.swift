@@ -33,7 +33,7 @@ struct OverviewPane: View {
             }
 
             if !survey.refillReadings.isEmpty {
-                Section("Since your last sweep") {
+                Section("Since your last clean-up") {
                     ForEach(survey.refillReadings) { reading in
                         Button {
                             state.navigation.selection = .finding(reading.key)
@@ -80,8 +80,8 @@ struct OverviewPane: View {
                     }
                     if !survey.refillReadings.isEmpty {
                         DetailField(
-                            label: "Since your last sweep",
-                            value: "Measured on this Mac: what each swept place holds now, against what it held straight after the sweep."
+                            label: "Since your last clean-up",
+                            value: "Measured on this Mac: what each cleaned place holds now, against what it held straight after the clean-up."
                         )
                     }
                     if !survey.unreadableLocations.isEmpty {

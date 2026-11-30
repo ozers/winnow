@@ -1,16 +1,16 @@
 import Foundation
 
-/// What came back after a sweep, measured on this Mac.
+/// What came back after a clean-up, measured on this Mac.
 ///
 /// ``Refill`` is a judgement written into the catalog. This is the reading
-/// that checks it: how many bytes were in a swept path the last time it was
-/// surveyed, against how many were there straight after the sweep.
+/// that checks it: how many bytes were in a cleaned path the last time it was
+/// surveyed, against how many were there straight after the clean-up.
 public struct RefillObservation: Sendable, Equatable {
-    public var sweptAt: Date
+    public var cleanedAt: Date
     public var elapsed: TimeInterval
-    /// What the sweep moved out.
+    /// What the clean-up moved out.
     public var moved: Int64
-    /// What has accumulated since, over the baseline the sweep left.
+    /// What has accumulated since, over the baseline the clean-up left.
     public var returned: Int64
 
     /// Share of what was moved that is back. Above 1 when the place now holds
@@ -26,7 +26,7 @@ public struct RefillObservation: Sendable, Equatable {
     /// reading into a rate: a Mac that slept through most of the interval
     /// refilled nothing while asleep, and "per hour" would hide that.
     public var summary: String {
-        let after = "\(Self.duration(elapsed)) after the last sweep"
+        let after = "\(Self.duration(elapsed)) after the last clean-up"
         guard returned > 0 else {
             return "nothing back \(after)"
         }
@@ -60,10 +60,10 @@ public struct RefillObservation: Sendable, Equatable {
     }
 }
 
-/// A record of what each sweep left behind, so a later survey can say how much
+/// A record of what each clean-up left behind, so a later survey can say how much
 /// came back.
 ///
-/// One entry per swept path, replaced by the next sweep of that path. It holds
+/// One entry per cleaned path, replaced by the next clean-up of that path. It holds
 /// catalog keys, paths under the user's home and byte counts, stays on this
 /// Mac, and is never sent anywhere.
 public struct RefillLedger: Sendable, Equatable, Codable {
@@ -71,22 +71,22 @@ public struct RefillLedger: Sendable, Equatable, Codable {
     public struct Entry: Sendable, Equatable, Codable {
         public var targetKey: String
         public var path: String
-        public var sweptAt: Date
-        /// What the sweep moved out of ``path``.
+        public var cleanedAt: Date
+        /// What the clean-up moved out of ``path``.
         public var moved: Int64
-        /// What a scan found in ``path`` straight after the sweep: entries
-        /// macOS would not let go of, and whatever refilled while the sweep
+        /// What a scan found in ``path`` straight after the clean-up: entries
+        /// macOS would not let go of, and whatever refilled while the clean-up
         /// was still running.
         ///
         /// Measured, not assumed to be zero. `~/Library/Caches` keeps a dozen
-        /// protected entries through every sweep, and a baseline of zero would
+        /// protected entries through every clean-up, and a baseline of zero would
         /// report those as refill the first time anyone looked.
         public var residual: Int64
 
-        public init(targetKey: String, path: String, sweptAt: Date, moved: Int64, residual: Int64) {
+        public init(targetKey: String, path: String, cleanedAt: Date, moved: Int64, residual: Int64) {
             self.targetKey = targetKey
             self.path = path
-            self.sweptAt = sweptAt
+            self.cleanedAt = cleanedAt
             self.moved = moved
             self.residual = residual
         }
@@ -104,7 +104,7 @@ public struct RefillLedger: Sendable, Equatable, Codable {
     static let currentSchema = 2
 
     /// Readings younger than this say nothing. A survey that runs straight
-    /// after a sweep — the app refreshes its list the moment one finishes —
+    /// after a clean-up — the app refreshes its list the moment one finishes —
     /// would otherwise report "nothing back after 1 minute" for every cache
     /// that genuinely refills in five.
     public static let minimumElapsed: TimeInterval = 60
@@ -137,7 +137,7 @@ public struct RefillLedger: Sendable, Equatable, Codable {
             entries[outcome.path] = Entry(
                 targetKey: outcome.targetKey,
                 path: outcome.path,
-                sweptAt: date,
+                cleanedAt: date,
                 moved: outcome.movedBytes,
                 residual: residual.reclaimable
             )
@@ -146,15 +146,15 @@ public struct RefillLedger: Sendable, Equatable, Codable {
 
     // MARK: - Reading
 
-    /// How much of the last sweep of this finding's target is back, or `nil`
+    /// How much of the last clean-up of this finding's target is back, or `nil`
     /// when that cannot be said honestly.
     ///
-    /// A target can span several paths. Only the most recent sweep counts, and
+    /// A target can span several paths. Only the most recent clean counts, and
     /// only if every path it touched was readable this time: summing the paths
     /// that could be read would report a partial return as the whole of it.
     public func observation(for finding: Finding, now: Date = .now) -> RefillObservation? {
         let mine = entries.values.filter { $0.targetKey == finding.target.key }
-        guard let latest = mine.map(\.sweptAt).max() else { return nil }
+        guard let latest = mine.map(\.cleanedAt).max() else { return nil }
 
         let elapsed = now.timeIntervalSince(latest)
         // Negative when the clock was moved back; tiny when nothing has had a
@@ -163,14 +163,14 @@ public struct RefillLedger: Sendable, Equatable, Codable {
 
         var moved: Int64 = 0
         var returned: Int64 = 0
-        for entry in mine where entry.sweptAt == latest {
+        for entry in mine where entry.cleanedAt == latest {
             guard let now = finding.asScanned[entry.path] else { return nil }
             moved += entry.moved
             // Per path, so a folder the user emptied by hand cannot cancel out
             // one that refilled.
             returned += max(0, now.reclaimable - entry.residual)
         }
-        return RefillObservation(sweptAt: latest, elapsed: elapsed, moved: moved, returned: returned)
+        return RefillObservation(cleanedAt: latest, elapsed: elapsed, moved: moved, returned: returned)
     }
 
     // MARK: - Storage
@@ -178,7 +178,7 @@ public struct RefillLedger: Sendable, Equatable, Codable {
     /// `~/Library/Application Support/Winnow/refill-ledger.json`.
     ///
     /// Application Support is on the never-delete floor, so no catalog entry
-    /// can sweep the ledger away along with the caches it describes.
+    /// can clean the ledger away along with the caches it describes.
     public static var defaultURL: URL {
         URL(fileURLWithPath: ProtectedPaths.expand("~/Library/Application Support/Winnow/refill-ledger.json"))
     }
@@ -202,8 +202,8 @@ public struct RefillLedger: Sendable, Equatable, Codable {
         try Self.encoder.encode(self).write(to: url, options: .atomic)
     }
 
-    /// Load, record, save — what both front ends do after a sweep.
-    public static func recordSweep(_ report: DeletionReport, at url: URL = defaultURL) throws {
+    /// Load, record, save — what both front ends do after a clean-up.
+    public static func recordClean(_ report: DeletionReport, at url: URL = defaultURL) throws {
         var ledger = load(from: url)
         ledger.record(report)
         try ledger.save(to: url)

@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import WinnowKit
 
-/// A sweep took 118,7 MB out of `~/Library/Caches`; two minutes later the same
+/// A clean-up took 118,7 MB out of `~/Library/Caches`; two minutes later the same
 /// scan found 52,8 MB back. These tests hold the line that followed from it:
-/// space that returns on its own is reported, never counted, and never swept
+/// space that returns on its own is reported, never counted, and never cleaned
 /// without being asked for by name.
 @Suite struct RefillTests {
 
@@ -40,8 +40,8 @@ import Testing
         )
     }
 
-    @Test("a cache that refills in minutes is left out of a bulk sweep")
-    func bulkSweepSkipsImmediateRefill() throws {
+    @Test("a cache that refills in minutes is left out of a bulk clean-up")
+    func bulkCleanSkipsImmediateRefill() throws {
         try withScratch { root in
             let lasting = try finding(at: root + "/build", refill: .whenYouBuild)
             let returning = try finding(at: root + "/caches", refill: .immediately)

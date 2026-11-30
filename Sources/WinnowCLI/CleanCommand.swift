@@ -2,7 +2,7 @@ import ArgumentParser
 import Foundation
 import WinnowKit
 
-struct Sweep: ParsableCommand {
+struct Clean: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Removes what you choose. Shows the plan and stops, unless told to apply it.",
         discussion: """
@@ -52,6 +52,9 @@ struct Sweep: ParsableCommand {
             if case .selfRebuilding = selection {
                 print("Try --include-rebuilds, or name items with --only (see --list-keys).")
             }
+            if case .keys(let keys) = selection, keys.contains(Catalog.trashKey), !permanent {
+                print("The Trash cannot be moved to the Trash. Add --permanent to empty it.")
+            }
             return
         }
 
@@ -60,7 +63,7 @@ struct Sweep: ParsableCommand {
         guard apply else {
             print("")
             print(Format.styled("This was a preview. Nothing was touched.", Format.bold))
-            print("To carry it out:  winnow sweep --apply\(permanent ? " --permanent" : "")")
+            print("To carry it out:  winnow clean --apply\(permanent ? " --permanent" : "")")
             return
         }
 
@@ -73,11 +76,11 @@ struct Sweep: ParsableCommand {
 
         // So a later `winnow targets` can say how much of this came back. A
         // failure here costs those readings and nothing else, so it is
-        // mentioned rather than turned into a failed sweep.
+        // mentioned rather than turned into a failed clean-up.
         do {
-            try RefillLedger.recordSweep(report)
+            try RefillLedger.recordClean(report)
         } catch {
-            print(Format.styled("Could not note this sweep for refill readings: \(error.localizedDescription)", Format.dim))
+            print(Format.styled("Could not note this clean-up for refill readings: \(error.localizedDescription)", Format.dim))
         }
     }
 

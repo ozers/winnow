@@ -13,10 +13,10 @@ struct Winnow: ParsableCommand {
         would be freed immediately. Tools that report du-style sizes overstate \
         APFS disks, sometimes by a lot.
 
-        Only `winnow sweep` removes anything, and it previews by default.
+        Only `winnow clean` removes anything, and it previews by default.
         """,
         version: "0.1.0",
-        subcommands: [Space.self, Targets.self, Scan.self, Sweep.self, Doctor.self],
+        subcommands: [Space.self, Targets.self, Scan.self, Clean.self, Doctor.self],
         defaultSubcommand: Targets.self
     )
 }
@@ -124,7 +124,7 @@ struct Targets: ParsableCommand {
                 let one = totals.returningCount == 1
                 let subject = one ? "1 item that refills" : "\(totals.returningCount) items that refill"
                 print(Format.styled("\(Format.bytes(totals.returning)) more sits in \(subject) within minutes. Listed,", Format.dim))
-                print(Format.styled("not counted, and left out of a bulk sweep: clearing them is not a gain.", Format.dim))
+                print(Format.styled("not counted, and left out of a bulk clean-up: clearing them is not a gain.", Format.dim))
             }
         }
 
@@ -154,9 +154,9 @@ struct Targets: ParsableCommand {
 }
 
 extension Targets {
-    /// What came back since each target was last swept, measured here.
+    /// What came back since each target was last cleaned, measured here.
     ///
-    /// A section of its own rather than a line under each row: a cache swept
+    /// A section of its own rather than a line under each row: a cache cleaned
     /// an hour ago is usually under the size threshold, so its row is hidden
     /// exactly when its reading is most worth seeing. Listing it here leaves
     /// the rows and the totals above describing the same set.
@@ -168,7 +168,7 @@ extension Targets {
         guard !readings.isEmpty else { return }
 
         print("")
-        print(Format.styled("Since your last sweep, measured on this Mac:", Format.bold))
+        print(Format.styled("Since your last clean-up, measured on this Mac:", Format.bold))
         for (finding, reading) in readings.sorted(by: { $0.1.fraction > $1.1.fraction }) {
             print("  \(finding.target.title)")
             print("    \(Format.styled(reading.summary, Format.dim))")
