@@ -209,12 +209,12 @@ enum AppSnapshots {
         let host = NSHostingController(rootView:
             ZStack {
                 backdrop
-                // The menu bar window is itself a glass panel on macOS 26.
-                // This stands in for it, so the card is seen the way it will
-                // be: glass on glass, not glass on wallpaper.
+                // The menu bar window clips its content to a rounded panel;
+                // this stands in for that shape.
                 content
-                    .glassCard(cornerRadius: 22)
-                    .padding(24)
+                    .clipShape(.rect(cornerRadius: 22))
+                    .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
+                    .padding(28)
             }
             .fixedSize()
             .environment(\.colorScheme, scheme)
@@ -317,3 +317,4 @@ enum AppSnapshots {
         window.orderOut(nil)
     }
 }
+

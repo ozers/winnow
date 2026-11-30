@@ -4,11 +4,11 @@ import WinnowKit
 
 /// What opens under the menu bar item.
 ///
-/// Three things, top to bottom: how full the disk is, what one click would
-/// clean, and the button that starts it. The figure and the button describe
-/// the same thing — the number is what Clean Up would free with its defaults —
-/// so nothing here has to be read twice to be understood. Everything else is
-/// in the window.
+/// The window in miniature: the same backdrop, the same glass cards, the same
+/// colours for the same things. Two cards — how full the disk is, and what
+/// one click would clean — and a row of controls. The figure and the button
+/// describe the same thing: the number is what Clean Up would free with its
+/// defaults, so nothing here has to be read twice to be understood.
 struct PopoverView: View {
     let state: AppState
 
@@ -16,72 +16,73 @@ struct PopoverView: View {
     private var monitor: SpaceMonitor { state.monitor }
 
     var body: some View {
-        // No background of its own: on macOS 26 the menu bar window is the
-        // system's glass, and the card and controls below are glass on it.
-        GlassGroup(spacing: 12) {
-            VStack(spacing: 12) {
-                disk
-                    .padding(.horizontal, 4)
+        GlassGroup(spacing: 10) {
+            VStack(spacing: 10) {
+                diskCard
                 cleanCard
                 footer
             }
+            .padding(12)
         }
-        .padding(14)
-        .frame(width: 320)
+        .frame(width: 330)
+        // Its own backdrop rather than the menu bar window's bare glass.
+        // Bare, whatever page was behind the panel showed through the text;
+        // and the cards need something behind them to be glass over.
+        .background(Backdrop())
     }
 
     // MARK: - Disk
 
-    @ViewBuilder
-    private var disk: some View {
-        if let space = monitor.space {
-            let tint: Color = monitor.isLow ? .orange : .accentColor
-            VStack(spacing: 10) {
-                HStack(spacing: 10) {
-                    IconTile(symbol: "internaldrive", tint: tint, size: 38)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(space.volumeName)
-                            .font(.headline)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Text("\(ByteFormat.string(space.used)) of \(ByteFormat.string(space.total)) used")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+    private var diskCard: some View {
+        PanelCard {
+            if let space = monitor.space {
+                let tint: Color = monitor.isLow ? .orange : .accentColor
+                VStack(spacing: 10) {
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(space.volumeName)
+                                .font(.headline)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Text("\(ByteFormat.string(space.used)) of \(ByteFormat.string(space.total)) used")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                        Spacer(minLength: 8)
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(ByteFormat.string(space.strictlyFree))
+                                .font(.system(.title2, design: .rounded).weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(monitor.isLow ? .orange : .primary)
+                            Text("free")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                        // The figure is the one thing in this row that must
+                        // never be cut: "31,42…" is not a number.
+                        .fixedSize()
+                        .layoutPriority(1)
                     }
-                    Spacer(minLength: 8)
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text(ByteFormat.string(space.strictlyFree))
-                            .font(.system(.title3, design: .rounded).weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(monitor.isLow ? .orange : .primary)
-                        Text("free")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    // The figure is the one thing in this row that must never
-                    // be cut: "31,42…" is not a number. The name and the
-                    // used-of-total line give way instead.
-                    .fixedSize()
-                    .layoutPriority(1)
+                    ShareBar(fraction: Double(space.used) / Double(max(space.total, 1)), tint: tint)
                 }
-                ShareBar(fraction: Double(space.used) / Double(max(space.total, 1)), tint: tint)
+            } else if let failure = monitor.failure {
+                Label(failure, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ProgressView().controlSize(.small)
+                    .frame(maxWidth: .infinity)
             }
-        } else if let failure = monitor.failure {
-            Label(failure, systemImage: "exclamationmark.triangle")
-                .font(.callout)
-                .foregroundStyle(.orange)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            ProgressView().controlSize(.small)
         }
     }
 
     // MARK: - What Clean Up would do
 
     private var cleanCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        PanelCard {
             if survey.findings.isEmpty {
                 HStack(spacing: 8) {
                     if survey.isScanning { ProgressView().controlSize(.small) }
@@ -91,110 +92,198 @@ struct PopoverView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 let proposal = survey.proposal
-                if proposal.isEmpty {
-                    Label("Nothing to clean", systemImage: "sparkles")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(ByteFormat.string(proposal.bytes(enabling: CleanupProposal.defaultGroups)))
-                            .font(.system(size: 30, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                        Text("ready to clean")
-                            .foregroundStyle(.secondary)
-                    }
-
-                    VStack(spacing: 8) {
-                        ForEach(proposal.buckets.filter { $0.bytes > 0 }) { bucket in
-                            HStack(spacing: 8) {
-                                IconTile(symbol: bucket.group.symbol, tint: bucket.group.tint, size: 24)
-                                Text(bucket.group == .trash ? "Trash" : bucket.group.title)
-                                Spacer(minLength: 8)
-                                Text(ByteFormat.string(bucket.bytes))
-                                    .monospacedDigit()
+                let buckets = proposal.buckets.filter { $0.bytes > 0 }
+                VStack(alignment: .leading, spacing: 12) {
+                    if buckets.isEmpty {
+                        HStack(spacing: 10) {
+                            Image(systemName: "sparkles")
+                                .font(.title2)
+                                .foregroundStyle(.green)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("All clean").font(.headline)
+                                Text("Nothing here comes back for free right now.")
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
-                            .font(.callout)
                         }
+                    } else {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(ByteFormat.string(proposal.bytes(enabling: CleanupProposal.defaultGroups)))
+                                .font(.system(size: 34, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                            Text("ready to clean")
+                                .foregroundStyle(.secondary)
+                        }
+
+                        GroupBar(buckets: buckets)
+
+                        // Opens the review. Nothing is touched by this click.
+                        Button(action: state.reviewCleanup) {
+                            Label("Clean Up…", systemImage: "sparkles")
+                                .fontWeight(.medium)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .primaryActionStyle()
+                        .controlSize(.large)
+                        .disabled(survey.isScanning || !state.cleanup.isIdle)
                     }
 
-                    // Opens the review. Nothing is touched by this click.
-                    Button(action: state.reviewCleanup) {
-                        Text("Clean Up…")
-                            .fontWeight(.medium)
-                            .frame(maxWidth: .infinity)
+                    // The same review, where these are switches that start off.
+                    if proposal.undecidedBytes >= SurveyModel.noiseThreshold {
+                        PanelLink(
+                            symbol: "hand.tap",
+                            text: "\(ByteFormat.string(proposal.undecidedBytes)) more if you choose",
+                            action: state.reviewCleanup
+                        )
                     }
-                    .primaryActionStyle()
-                    .controlSize(.large)
-                    .disabled(survey.isScanning || !state.cleanup.isIdle)
-                }
-
-                // The same review, where these are switches that start off.
-                if proposal.undecidedBytes >= SurveyModel.noiseThreshold {
-                    Button(action: state.reviewCleanup) {
-                        HStack(spacing: 4) {
-                            Text("\(ByteFormat.string(proposal.undecidedBytes)) more if you choose")
-                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-                        }
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .contentShape(.rect)
+                    // Without this the clean-up can only move things to the
+                    // Trash, and nothing on the panel would say why the free
+                    // figure never moves.
+                    if proposal.bucket(.trash) == nil {
+                        PanelLink(
+                            symbol: "lock",
+                            text: "Allow access to empty the Trash",
+                            action: openFullDiskAccessSettings
+                        )
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
-        .padding(14)
-        .glassCard(cornerRadius: 18)
     }
 
     // MARK: - Footer
 
     private var footer: some View {
         HStack(spacing: 8) {
-            FooterButton(title: "Open Winnow", symbol: "macwindow") { state.openWindow() }
-                .keyboardShortcut("o")
+            Button(action: { state.openWindow() }) {
+                Label("Open Winnow", systemImage: "macwindow")
+                    .font(.callout)
+            }
+            .secondaryActionStyle()
+            .keyboardShortcut("o")
+
             Spacer()
-            FooterButton(title: nil, symbol: "arrow.clockwise", help: "Scan Again", action: survey.refresh)
-                .keyboardShortcut("r")
-                .disabled(survey.isScanning || !state.cleanup.isIdle)
-                .glassControl()
-            FooterButton(title: nil, symbol: "power", help: "Quit Winnow") { NSApplication.shared.terminate(nil) }
+
+            if survey.isScanning {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 30, height: 30)
+            } else {
+                RoundButton(symbol: "arrow.clockwise", help: "Scan Again", action: survey.refresh)
+                    .keyboardShortcut("r")
+                    .disabled(!state.cleanup.isIdle)
+            }
+            RoundButton(symbol: "power", help: "Quit Winnow") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
-                .glassControl()
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private func openFullDiskAccessSettings() {
+        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
+        NSWorkspace.shared.open(url)
+    }
+}
+
+/// A card sized for the panel.
+private struct PanelCard<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard(cornerRadius: 18)
+    }
+}
+
+/// What the figure is made of: one bar in the groups' own colours, and a line
+/// for each. The same colours the review sheet uses for the same groups.
+private struct GroupBar: View {
+    let buckets: [CleanupProposal.Bucket]
+
+    var body: some View {
+        VStack(spacing: 8) {
+            GeometryReader { geometry in
+                let widths = Breakdown.widths(for: buckets.map(\.bytes), in: geometry.size.width)
+                HStack(spacing: 2) {
+                    ForEach(Array(buckets.enumerated()), id: \.element.id) { index, bucket in
+                        Rectangle()
+                            .fill(bucket.group.tint)
+                            .frame(width: widths[index])
+                    }
+                }
+                .clipShape(.capsule)
+            }
+            .frame(height: 8)
+            .accessibilityHidden(true)
+
+            VStack(spacing: 5) {
+                ForEach(buckets) { bucket in
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(bucket.group.tint)
+                            .frame(width: 8, height: 8)
+                        Text(bucket.group == .trash ? "Trash" : bucket.group.title)
+                        Spacer(minLength: 8)
+                        Text(ByteFormat.string(bucket.bytes))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.callout)
+                }
+            }
         }
     }
 }
 
-/// A quiet button for the bottom edge: a symbol, sometimes a word, a
-/// highlight under the pointer.
-private struct FooterButton: View {
-    let title: String?
+/// A quiet one-line action inside the card.
+private struct PanelLink: View {
     let symbol: String
-    var help: String?
+    let text: String
     let action: () -> Void
 
-    @State private var isHovered = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .frame(width: 14)
+                Text(text)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+    }
+}
+
+/// A small round control for the panel's bottom edge.
+private struct RoundButton: View {
+    let symbol: String
+    let help: String
+    let action: () -> Void
+
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: symbol)
-                if let title { Text(title) }
-            }
-            .font(.callout)
-            .foregroundStyle(isEnabled ? .secondary : .quaternary)
-            .padding(.horizontal, title == nil ? 0 : 8)
-            .padding(.vertical, title == nil ? 0 : 5)
-            .frame(minWidth: 30, minHeight: 30)
-            .background(Color.primary.opacity(isHovered && isEnabled ? 0.08 : 0), in: .capsule)
-            .contentShape(.rect)
+            Image(systemName: symbol)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(isEnabled ? .secondary : .quaternary)
+                .frame(width: 30, height: 30)
+                .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
-        .help(help ?? title ?? "")
-        .accessibilityLabel(help ?? title ?? "")
+        .glassControl()
+        .help(help)
+        .accessibilityLabel(help)
     }
 }
