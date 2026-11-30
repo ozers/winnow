@@ -21,6 +21,7 @@ public enum Catalog {
             producer: "Xcode",
             paths: ["~/Library/Developer/Xcode/DerivedData"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .automatic(detail: "Xcode rebuilds on the next build"),
             consequence: "First build of each project is a full build again, and the index has to be rebuilt."
         ),
@@ -30,6 +31,7 @@ public enum Catalog {
             producer: "Xcode",
             paths: ["~/Library/Developer/Xcode/Archives"],
             tier: .userDecision,
+            refill: .staysGone,
             regeneration: .none,
             consequence: "These hold the dSYMs that symbolicate crash reports from shipped builds. Deleting an archive for a version still in the store means its crash logs stay unreadable."
         ),
@@ -43,6 +45,7 @@ public enum Catalog {
                 "~/Library/Developer/Xcode/tvOS DeviceSupport",
             ],
             tier: .explicit,
+            refill: .whenYouBuild,
             regeneration: .manual("Recreated the next time that device is plugged in and Xcode re-reads its symbols, which takes a few minutes per device."),
             consequence: "Debugging on a device is slow once, right after you reconnect it."
         ),
@@ -52,6 +55,7 @@ public enum Catalog {
             producer: "Xcode",
             paths: ["~/Library/Developer/Shared/Documentation/DocSets"],
             tier: .explicit,
+            refill: .asYouWork,
             regeneration: .manual("Re-download in Xcode under Settings → Components."),
             consequence: "Offline documentation stops working until re-downloaded."
         ),
@@ -64,6 +68,7 @@ public enum Catalog {
                 "~/Library/Developer/Xcode/DerivedData/*/SourcePackages",
             ],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("swift package resolve"),
             consequence: "Dependencies are fetched from the network again on the next resolve."
         ),
@@ -78,6 +83,7 @@ public enum Catalog {
             producer: "CoreSimulator",
             paths: ["~/Library/Developer/CoreSimulator/Caches"],
             tier: .regenerating,
+            refill: .whenYouBuild,
             regeneration: .automatic(detail: "rebuilt when a simulator next boots"),
             consequence: "A simulator takes slightly longer to boot once."
         ),
@@ -87,6 +93,7 @@ public enum Catalog {
             producer: "CoreSimulator",
             paths: [],
             tier: .explicit,
+            refill: .staysGone,
             regeneration: .manual("Recreate a device in Xcode once you install the matching runtime again."),
             consequence: "Nothing. These devices reference runtimes that are already gone, so they cannot boot. Winnow reports them and hands you the command rather than deleting the folders behind simctl's back.",
             cleanupCommand: "xcrun simctl delete unavailable"
@@ -97,6 +104,7 @@ public enum Catalog {
             producer: "CoreSimulator",
             paths: ["~/Library/Developer/CoreSimulator/Devices"],
             tier: .userDecision,
+            refill: .staysGone,
             regeneration: .manual("Devices are recreated empty; their installed apps and data are not."),
             consequence: "Every simulator is wiped: installed builds, logged-in test accounts, databases, granted permissions. Fine on a clean machine, painful mid-QA."
         ),
@@ -111,6 +119,7 @@ public enum Catalog {
             producer: "dart pub / flutter pub",
             paths: ["~/.pub-cache"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("flutter pub get   # or: dart pub cache repair"),
             consequence: """
                 Every Dart and Flutter dependency on the machine is downloaded again on the next                 pub get. Routinely one of the largest items on a Flutter developer's disk and                 missing from most cleaners' lists.
@@ -122,6 +131,7 @@ public enum Catalog {
             producer: "flutter",
             paths: ["$FLUTTER_ROOT/bin/cache"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("flutter precache"),
             consequence: """
                 Holds the prebuilt engine, Dart SDK and per-platform artifacts for your Flutter                 checkout. Builds fail until they are re-downloaded, which is a large download.                 Located from the FLUTTER_ROOT environment variable or the flutter binary on PATH,                 so a Flutter SDK living outside the home folder is still found.
@@ -133,6 +143,7 @@ public enum Catalog {
             producer: "flutter build",
             paths: [],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("flutter clean   # then: flutter build"),
             consequence: """
                 The build/ and .dart_tool/ directories inside each project. These live with your                 source, so Winnow finds them by scanning rather than at a fixed path, and reports                 them per project instead of sweeping them in bulk.
@@ -149,6 +160,7 @@ public enum Catalog {
             producer: "npm",
             paths: ["~/.npm/_cacache"],
             tier: .regenerating,
+            refill: .whenYouBuild,
             regeneration: .automatic(detail: "refilled on the next install"),
             consequence: "The next install downloads instead of reading from disk."
         ),
@@ -158,6 +170,7 @@ public enum Catalog {
             producer: "Yarn",
             paths: ["~/Library/Caches/Yarn"],
             tier: .regenerating,
+            refill: .whenYouBuild,
             regeneration: .automatic(detail: "refilled on the next install"),
             consequence: "The next install downloads instead of reading from disk."
         ),
@@ -167,6 +180,7 @@ public enum Catalog {
             producer: "pnpm",
             paths: ["~/Library/pnpm/store", "~/.pnpm-store"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("pnpm install"),
             consequence: "pnpm hard-links node_modules out of this store. Removing it breaks existing node_modules trees until you reinstall, so this is heavier than a plain cache."
         ),
@@ -176,6 +190,7 @@ public enum Catalog {
             producer: "Bun",
             paths: ["~/.bun/install/cache"],
             tier: .regenerating,
+            refill: .whenYouBuild,
             regeneration: .automatic(detail: "refilled on the next install"),
             consequence: "The next install downloads instead of reading from disk."
         ),
@@ -185,6 +200,7 @@ public enum Catalog {
             producer: "Playwright",
             paths: ["~/Library/Caches/ms-playwright"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("npx playwright install"),
             consequence: "Browser tests fail until the browsers are downloaded again — a few hundred megabytes."
         ),
@@ -194,6 +210,7 @@ public enum Catalog {
             producer: "Puppeteer",
             paths: ["~/.cache/puppeteer"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("npx puppeteer browsers install chrome"),
             consequence: "Puppeteer scripts fail until Chrome is downloaded again."
         ),
@@ -203,6 +220,7 @@ public enum Catalog {
             producer: "electron / electron-builder",
             paths: ["~/Library/Caches/electron", "~/Library/Caches/electron-builder"],
             tier: .regenerating,
+            refill: .whenYouBuild,
             regeneration: .automatic(detail: "re-downloaded on the next build"),
             consequence: "The next Electron build downloads its runtime again."
         ),
@@ -217,6 +235,7 @@ public enum Catalog {
             producer: "pip",
             paths: ["~/Library/Caches/pip"],
             tier: .regenerating,
+            refill: .whenYouBuild,
             regeneration: .automatic(detail: "refilled on the next install"),
             consequence: "Packages are downloaded and wheels rebuilt on the next install."
         ),
@@ -226,6 +245,7 @@ public enum Catalog {
             producer: "uv",
             paths: ["~/Library/Caches/uv"],
             tier: .regenerating,
+            refill: .whenYouBuild,
             regeneration: .command("uv cache clean"),
             consequence: "The next resolve downloads again. Prefer the tool's own command so its index stays consistent."
         ),
@@ -235,6 +255,7 @@ public enum Catalog {
             producer: "CPython",
             paths: [],
             tier: .regenerating,
+            refill: .whenYouBuild,
             regeneration: .automatic(detail: "regenerated on first import"),
             consequence: "First import of each module is marginally slower. Found by scan rather than at a fixed path, since these live inside projects.",
             cleanupCommand: #"find . -type d -name __pycache__ -prune -exec rm -rf {} +"#
@@ -250,6 +271,7 @@ public enum Catalog {
             producer: "Cargo",
             paths: ["~/.cargo/registry/cache", "~/.cargo/registry/src"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("cargo fetch"),
             consequence: "Crates are downloaded again on the next build."
         ),
@@ -259,6 +281,7 @@ public enum Catalog {
             producer: "go",
             paths: ["~/Library/Caches/go-build"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("go clean -cache"),
             consequence: "The next build compiles everything from scratch."
         ),
@@ -268,6 +291,7 @@ public enum Catalog {
             producer: "go",
             paths: ["~/go/pkg/mod"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("go mod download"),
             consequence: "Modules are re-downloaded. Note these are checked out read-only; delete with the go command rather than by hand."
         ),
@@ -282,6 +306,7 @@ public enum Catalog {
             producer: "Gradle",
             paths: ["~/.gradle/caches"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .automatic(detail: "refilled on the next build"),
             consequence: "The next Gradle build downloads dependencies and recompiles — often the slowest single rebuild on a developer Mac."
         ),
@@ -291,6 +316,7 @@ public enum Catalog {
             producer: "Maven",
             paths: ["~/.m2/repository"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("mvn dependency:go-offline"),
             consequence: "Dependencies are downloaded again. Any artifact you installed locally with mvn install is gone until rebuilt."
         ),
@@ -300,6 +326,7 @@ public enum Catalog {
             producer: "Android SDK",
             paths: ["~/Library/Android/sdk/system-images"],
             tier: .explicit,
+            refill: .whenYouBuild,
             regeneration: .manual("Re-download through Android Studio's SDK Manager, or sdkmanager."),
             consequence: "Emulators using those API levels will not start until the image is downloaded again. Usually the largest single item on an Android developer's disk."
         ),
@@ -309,6 +336,7 @@ public enum Catalog {
             producer: "Android Emulator",
             paths: ["~/.android/avd"],
             tier: .userDecision,
+            refill: .staysGone,
             regeneration: .manual("Recreate the device in Android Studio's Device Manager; its installed apps and data are not recoverable."),
             consequence: """
                 Each AVD carries a disk image with whatever you installed and logged into.                 Recreating the device is easy; its contents are gone.
@@ -320,6 +348,7 @@ public enum Catalog {
             producer: "IntelliJ, Android Studio, others",
             paths: ["~/Library/Caches/JetBrains"],
             tier: .rebuildCost,
+            refill: .asYouWork,
             regeneration: .automatic(detail: "the IDE reindexes on next open"),
             consequence: "The IDE reindexes your projects on next launch, which is slow but unattended."
         ),
@@ -334,6 +363,7 @@ public enum Catalog {
             producer: "Docker",
             paths: [],
             tier: .explicit,
+            refill: .whenYouBuild,
             regeneration: .manual("Images are pulled again, and layers you built locally are rebuilt, on next use."),
             consequence: "Winnow never touches Docker's disk image directly: Docker.raw is a sparse file the daemon manages, and editing it behind the daemon's back corrupts it. The command is reported instead.",
             cleanupCommand: "docker system prune"
@@ -349,6 +379,7 @@ public enum Catalog {
             producer: "Homebrew",
             paths: ["~/Library/Caches/Homebrew"],
             tier: .regenerating,
+            refill: .whenYouBuild,
             regeneration: .command("brew cleanup -s"),
             consequence: "Bottles are downloaded again on the next install or upgrade."
         ),
@@ -358,6 +389,7 @@ public enum Catalog {
             producer: "CocoaPods",
             paths: ["~/Library/Caches/CocoaPods"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("pod install"),
             consequence: "Pods are downloaded again on the next install."
         ),
@@ -367,6 +399,7 @@ public enum Catalog {
             producer: "CocoaPods",
             paths: ["~/.cocoapods/repos"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("pod repo update"),
             consequence: """
                 The podspec index, cloned from git. Re-cloning it is slow but unattended. Separate                 from the download cache, and usually larger.
@@ -378,6 +411,7 @@ public enum Catalog {
             producer: "Carthage",
             paths: ["~/Library/Caches/org.carthage.CarthageKit"],
             tier: .rebuildCost,
+            refill: .whenYouBuild,
             regeneration: .command("carthage bootstrap"),
             consequence: "Dependencies are fetched and rebuilt on the next bootstrap."
         ),
@@ -396,6 +430,7 @@ public enum Catalog {
                 "~/Library/Application Support/Code/CachedExtensionVSIXs",
             ],
             tier: .regenerating,
+            refill: .asYouWork,
             regeneration: .automatic(detail: "rebuilt on next launch"),
             consequence: "First launch after cleaning is slower. Settings, extensions and workspace state are untouched."
         ),
@@ -405,6 +440,7 @@ public enum Catalog {
             producer: "huggingface_hub",
             paths: ["~/.cache/huggingface/hub"],
             tier: .explicit,
+            refill: .whenYouBuild,
             regeneration: .manual("Models re-download on next use — frequently tens of gigabytes over the network."),
             consequence: "Any script that loads a cached model will stall on a large download. Often the biggest item on a machine that does ML work."
         ),
@@ -414,6 +450,7 @@ public enum Catalog {
             producer: "Ollama",
             paths: ["~/.ollama/models"],
             tier: .userDecision,
+            refill: .staysGone,
             regeneration: .command("ollama pull <model>"),
             consequence: "Local models stop working until pulled again, at several gigabytes each. Listed, never auto-selected."
         ),
@@ -433,6 +470,7 @@ public enum Catalog {
                 "~/Library/Caches/Firefox",
             ],
             tier: .regenerating,
+            refill: .asYouWork,
             regeneration: .automatic(detail: "refilled as you browse"),
             consequence: "Pages load from the network once. Cookies, passwords, history and open tabs live elsewhere and are not touched."
         ),
@@ -447,6 +485,7 @@ public enum Catalog {
             producer: "installed applications",
             paths: ["~/Library/Caches"],
             tier: .regenerating,
+            refill: .immediately,
             regeneration: .automatic(detail: "each application rebuilds its own"),
             consequence: "Some applications are slower on first launch. A few treat their cache as storage and will be unhappy; those are listed separately rather than swept wholesale."
         ),
@@ -456,6 +495,7 @@ public enum Catalog {
             producer: "installed applications",
             paths: ["~/Library/Logs"],
             tier: .regenerating,
+            refill: .immediately,
             regeneration: .automatic(detail: "written fresh as applications run"),
             consequence: "Past diagnostic logs are gone. Relevant only if you are mid-investigation of a crash."
         ),
@@ -465,6 +505,7 @@ public enum Catalog {
             producer: "macOS window restoration",
             paths: ["~/Library/Saved Application State"],
             tier: .regenerating,
+            refill: .asYouWork,
             regeneration: .automatic(detail: "recreated as you quit applications"),
             consequence: "Applications reopen with fresh windows instead of restoring your last layout."
         ),
@@ -474,6 +515,7 @@ public enum Catalog {
             producer: "Finder",
             paths: ["~/.Trash"],
             tier: .userDecision,
+            refill: .staysGone,
             regeneration: .none,
             consequence: "This is the undo buffer for every deletion you have made. Winnow empties it only on an explicit request, and never as part of a sweep."
         ),

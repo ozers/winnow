@@ -9,6 +9,9 @@ struct Sweep: ParsableCommand {
         By default this is a preview: it measures, prints exactly what it would \
         remove, and touches nothing. Add --apply to carry it out.
 
+        Caches that refill within minutes are left out of any bulk selection, \
+        because emptying them is not a gain; reach them with --only. \
+
         Only things their own tool rebuilds unprompted are included by default. \
         Items that cost a rebuild need --include-rebuilds. Items that need a \
         command, or that only you can judge — simulator data, Android virtual \

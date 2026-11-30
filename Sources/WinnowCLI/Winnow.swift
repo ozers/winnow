@@ -79,7 +79,8 @@ struct Targets: ParsableCommand {
         FileHandle.standardError.write(Data("scanning…\n".utf8))
         let findings = survey.run()
 
-        var sweepable: Int64 = 0
+        // One place computes the split; the app reads the same type.
+        let totals = SurveyTotals(findings, atLeast: all ? 0 : threshold)
         var advisory: [Finding] = []
         var shown = 0
 
@@ -92,12 +93,12 @@ struct Targets: ParsableCommand {
             let reclaimable = finding.total.reclaimable
             if !all && reclaimable < threshold { continue }
 
-            sweepable += reclaimable
             shown += 1
 
             let size = Format.padLeft(Format.bytes(reclaimable), 9)
             let tier = Format.pad("[\(Format.tierMark(finding.target.tier))]", 10)
-            print("\(Format.styled(size, Format.bold))  \(Format.styled(tier, Format.dim))\(finding.target.title)")
+            let mark = finding.target.refill.mark.map { " \(Format.styled("— " + $0, Format.dim))" } ?? ""
+            print("\(Format.styled(size, Format.bold))  \(Format.styled(tier, Format.dim))\(finding.target.title)\(mark)")
 
             if let note = Format.discrepancy(finding.total) {
                 print("           \(Format.styled(note, Format.dim))")
@@ -106,6 +107,7 @@ struct Targets: ParsableCommand {
                 print("           \(Format.styled("from " + finding.target.producer, Format.dim))")
                 print("           \(finding.target.consequence)")
                 print("           \(Format.styled(finding.target.regeneration.advice, Format.dim))")
+                print("           \(Format.styled(finding.target.refill.detail, Format.dim))")
                 for located in finding.located {
                     print("           \(Format.styled(located.path, Format.dim))")
                 }
@@ -117,7 +119,13 @@ struct Targets: ParsableCommand {
             print("Nothing above \(minMB) MB. Try --min-mb 0 --all.")
         } else {
             print("")
-            print("\(Format.styled(Format.bytes(sweepable), Format.bold)) would be freed immediately across \(shown) items.")
+            print("\(Format.styled(Format.bytes(totals.lasting), Format.bold)) would be freed, and stay freed, across \(totals.lastingCount) items.")
+            if totals.returning > 0 {
+                let one = totals.returningCount == 1
+                let subject = one ? "1 item that refills" : "\(totals.returningCount) items that refill"
+                print(Format.styled("\(Format.bytes(totals.returning)) more sits in \(subject) within minutes. Listed,", Format.dim))
+                print(Format.styled("not counted, and left out of a bulk sweep: clearing them is not a gain.", Format.dim))
+            }
         }
 
         if !advisory.isEmpty {

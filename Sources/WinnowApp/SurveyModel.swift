@@ -28,24 +28,26 @@ final class SurveyModel {
     var hiddenSmallItems: (count: Int, bytes: Int64) {
         let small = findings.filter {
             !$0.isAdviceOnly
+                && $0.target.refill.isWorthCounting
                 && $0.total.reclaimable > 0
                 && $0.total.reclaimable < Self.noiseThreshold
         }
         return (small.count, small.reduce(0) { $0 + $1.total.reclaimable })
     }
 
+    /// The lasting/returning split, computed by WinnowKit so the popover and
+    /// the terminal can never disagree about the same disk.
+    var totals: SurveyTotals { SurveyTotals(findings) }
+
     /// Items whose own tool has to do the removing.
     var advisory: [Finding] {
         findings.filter(\.isAdviceOnly)
     }
 
-    /// Everything measurable, including the rows too small to show, so the
-    /// headline figure matches what a sweep would actually free.
-    var reclaimableTotal: Int64 {
-        findings
-            .filter { !$0.isAdviceOnly }
-            .reduce(0) { $0 + $1.total.reclaimable }
-    }
+    /// Everything measurable that stays freed, including the rows too small to
+    /// show, so the headline figure matches what a sweep would actually leave
+    /// freed. Caches that refill within minutes are in ``totals``.
+    var reclaimableTotal: Int64 { totals.lasting }
 
     /// Locations the scan could not read. Each one makes the total a floor, so
     /// it is worth telling the user about rather than quietly absorbing.

@@ -172,6 +172,7 @@ import Testing
             producer: "test",
             paths: [path],
             tier: .regenerating,
+            refill: .whenYouBuild,
             regeneration: .automatic(detail: "test"),
             consequence: "test"
         )

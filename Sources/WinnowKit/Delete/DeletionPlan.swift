@@ -85,9 +85,17 @@ extension DeletionPlan {
         func admits(_ finding: Finding) -> Bool {
             switch self {
             case .selfRebuilding:
+                // `.immediately` is excluded even though such targets are
+                // almost always `.regenerating`. The report declines to count
+                // bytes that return within minutes, so sweeping them by
+                // default would have the tool contradict its own headline —
+                // and spend the user's Trash doing it. `--only` still reaches
+                // them.
                 return finding.target.tier == .regenerating
+                    && finding.target.refill.isWorthCounting
             case .includingRebuilds:
                 return finding.target.tier <= .rebuildCost
+                    && finding.target.refill.isWorthCounting
             case .keys(let keys):
                 return keys.contains(finding.target.key)
             }

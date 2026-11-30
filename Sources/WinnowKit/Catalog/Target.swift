@@ -56,6 +56,54 @@ public enum Regeneration: Sendable {
     }
 }
 
+/// How quickly a target refills after it is emptied.
+///
+/// This exists because of a measurement, not a hunch. A sweep took 118,7 MB
+/// out of `~/Library/Caches`; two minutes later the same scan found 52,8 MB
+/// back. Reporting those bytes next to a build cache that stays gone until you
+/// ask for it treats two very different offers as one number, and the user acts
+/// on the number.
+///
+/// Unlike ``Tier`` and ``Regeneration``, which answer "what does it cost me to
+/// get this back", this answers "will it come back whether I want it or not".
+/// A cache that returns on its own is not space you reclaimed; it is space you
+/// borrowed.
+///
+/// These are authored judgements about how each tool behaves, not per-machine
+/// measurements, and the report says so rather than dressing them up as
+/// readings.
+public enum Refill: Sendable, Equatable, CaseIterable {
+    /// Back within minutes, with nothing asked of you.
+    case immediately
+    /// Fills again over a day of ordinary use — a browser, an editor.
+    case asYouWork
+    /// Returns the next time you run the thing that made it.
+    case whenYouBuild
+    /// Does not come back unless you put it back.
+    case staysGone
+
+    /// Short enough to sit at the end of a row, and only where it changes the
+    /// reading.
+    public var mark: String? {
+        self == .immediately ? "refills in minutes" : nil
+    }
+
+    public var detail: String {
+        switch self {
+        case .immediately: return "comes back within minutes, whatever you do"
+        case .asYouWork: return "fills again over a day of ordinary use"
+        case .whenYouBuild: return "returns the next time you run the tool that made it"
+        case .staysGone: return "does not come back unless you put it back"
+        }
+    }
+
+    /// Whether bytes here belong in a headline figure.
+    ///
+    /// A total that includes a cache macOS refills before the user finishes
+    /// reading the report is not a measurement of what they can reclaim.
+    public var isWorthCounting: Bool { self != .immediately }
+}
+
 /// One cleanable thing, described well enough that a user can decide without
 /// searching the web.
 public struct Target: Sendable, Identifiable {
@@ -71,6 +119,9 @@ public struct Target: Sendable, Identifiable {
     /// quietly widen its own reach.
     public var paths: [String]
     public var tier: Tier
+    /// How fast it comes back on its own. Required, with no default: a new
+    /// target must say, or it would silently claim to stay gone.
+    public var refill: Refill
     public var regeneration: Regeneration
     /// What the user will notice after it is gone.
     public var consequence: String
@@ -93,6 +144,7 @@ public struct Target: Sendable, Identifiable {
         producer: String,
         paths: [String],
         tier: Tier,
+        refill: Refill,
         regeneration: Regeneration,
         consequence: String,
         preservesContainer: Bool = true,
@@ -103,6 +155,7 @@ public struct Target: Sendable, Identifiable {
         self.producer = producer
         self.paths = paths
         self.tier = tier
+        self.refill = refill
         self.regeneration = regeneration
         self.consequence = consequence
         self.preservesContainer = preservesContainer

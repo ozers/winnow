@@ -48,6 +48,13 @@ struct FindingRowView: View {
             Text(finding.target.title)
                 .lineLimit(1)
 
+            if let mark = finding.target.refill.mark {
+                Text(mark)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+
             Spacer(minLength: 4)
 
             TierBadge(tier: finding.target.tier)
@@ -60,6 +67,7 @@ struct FindingRowView: View {
             labelled("From", finding.target.producer)
             labelled("If you delete it", finding.target.consequence)
             labelled("Getting it back", finding.target.regeneration.advice)
+            labelled("Coming back on its own", finding.target.refill.detail)
 
             if let discrepancy {
                 Label(discrepancy, systemImage: "info.circle")

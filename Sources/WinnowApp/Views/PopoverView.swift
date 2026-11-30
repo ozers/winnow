@@ -129,14 +129,29 @@ struct PopoverView: View {
 
     private var reclaimableSummary: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("\(ByteFormat.string(survey.reclaimableTotal)) would be freed immediately")
+            Text("\(ByteFormat.string(survey.reclaimableTotal)) would be freed, and stay freed")
                 .font(.callout.weight(.medium))
             Text("Measured as private bytes, so clones and snapshot-held data are already excluded. Treat it as a floor, never a promise.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            returningNote
         }
         .padding(.bottom, 8)
+    }
+
+    /// Named, but kept out of the figure above. A cache that is back before the
+    /// user closes the popover was never space they reclaimed.
+    @ViewBuilder
+    private var returningNote: some View {
+        let totals = survey.totals
+        if totals.returningCount > 0 {
+            Text("\(ByteFormat.string(totals.returning)) more sits in \(totals.returningCount == 1 ? "a cache" : "caches") that refill within minutes. Shown below, not counted here.")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
+        }
     }
 
     @ViewBuilder

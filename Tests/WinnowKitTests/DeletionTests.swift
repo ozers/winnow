@@ -34,6 +34,7 @@ import Testing
             producer: "the test suite",
             paths: [path],
             tier: tier,
+            refill: .whenYouBuild,
             regeneration: .automatic(detail: "the test remakes it"),
             consequence: "Nothing; this is a test fixture.",
             preservesContainer: preservesContainer
@@ -258,6 +259,7 @@ import Testing
             producer: "the test suite",
             paths: [documents],
             tier: .regenerating,
+            refill: .whenYouBuild,
             regeneration: .none,
             consequence: "This entry should never be honoured."
         )])
@@ -479,6 +481,7 @@ import Testing
                 producer: "the test suite",
                 paths: [path],
                 tier: .regenerating,
+                refill: .whenYouBuild,
                 regeneration: .automatic(detail: "test"),
                 consequence: "test fixture"
             )
