@@ -15,11 +15,10 @@ struct OverviewPane: View {
     private var monitor: SpaceMonitor { state.monitor }
 
     var body: some View {
-        Form {
-            Section {
+        PaneScaffold {
+            Card {
                 if let space = monitor.space {
                     SpaceHeaderView(space: space, isLow: monitor.isLow, isProminent: true)
-                        .padding(.vertical, 6)
                 } else if let failure = monitor.failure {
                     Label(failure, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
@@ -28,7 +27,7 @@ struct OverviewPane: View {
                 }
             }
 
-            Section {
+            Card {
                 reclaimable
             }
 
@@ -36,74 +35,89 @@ struct OverviewPane: View {
             // rows of nothing; each item's own page still has its reading.
             let returned = survey.refillReadings.filter { $0.observation.returned > 0 }
             if !returned.isEmpty {
-                Section("Since your last clean-up") {
-                    ForEach(returned) { reading in
+                CardTitle("Since your last clean-up")
+                Card {
+                    CardRows(data: returned, id: \.key) { reading in
                         Button {
                             state.navigation.selection = .finding(reading.key)
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
                                     Text(reading.title)
-                                    Spacer()
+                                        .lineLimit(1)
+                                    Spacer(minLength: 12)
                                     Text(reading.observation.shortSummary)
                                         .foregroundStyle(.secondary)
+                                        .lineLimit(1)
                                 }
                                 ShareBar(fraction: reading.observation.fraction, tint: .orange)
                             }
-                            .padding(.vertical, 4)
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
+                        .focusEffectDisabled()
                     }
                 }
             }
 
             if !survey.unreadableLocations.isEmpty {
-                Section {
-                    HStack {
+                Card {
+                    HStack(spacing: 12) {
                         Label("\(survey.unreadableLocations.count) locations could not be read", systemImage: "lock")
-                        Spacer()
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
                         Button("Grant Access…", action: openFullDiskAccessSettings)
+                            .secondaryActionStyle()
                     }
                 }
             }
 
             if showsMore {
-                Section {
-                    DetailField(
-                        label: "How the figure is measured",
-                        value: "As private bytes, so clones and snapshot-held data are already excluded. Treat it as a floor, never a promise."
-                    )
-                    let totals = survey.totals
-                    if totals.returningCount > 0 {
-                        DetailField(
-                            label: "Not counted",
-                            value: "\(ByteFormat.string(totals.returning)) sits in \(totals.returningCount == 1 ? "a cache" : "caches") that refill within minutes. Listed in the sidebar, left out of the figure."
-                        )
-                    }
-                    if !survey.refillReadings.isEmpty {
-                        DetailField(
-                            label: "Since your last clean-up",
-                            value: "Measured on this Mac: what each cleaned place holds now, against what it held straight after the clean-up."
-                        )
-                    }
-                    if !survey.unreadableLocations.isEmpty {
-                        DetailField(
-                            label: "Locations that could not be read",
-                            value: "The figure is a floor until Winnow can read them. Full Disk Access is only used to measure."
-                        )
+                Card {
+                    CardRows(data: notes, id: \.label) { note in
+                        DetailField(label: note.label, value: note.value)
                     }
                 }
             }
 
             if !survey.findings.isEmpty {
-                Section {
-                    MoreButton(isExpanded: $showsMore)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
+                MoreButton(isExpanded: $showsMore)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, 2)
             }
         }
-        .formStyle(.grouped)
+    }
+
+    private struct Note {
+        let label: String
+        let value: String
+    }
+
+    private var notes: [Note] {
+        var notes = [Note(
+            label: "How the figure is measured",
+            value: "As private bytes, so clones and snapshot-held data are already excluded. Treat it as a floor, never a promise."
+        )]
+        let totals = survey.totals
+        if totals.returningCount > 0 {
+            notes.append(Note(
+                label: "Not counted",
+                value: "\(ByteFormat.string(totals.returning)) sits in \(totals.returningCount == 1 ? "a cache" : "caches") that refill within minutes. Listed in the sidebar, left out of the figure."
+            ))
+        }
+        if !survey.refillReadings.isEmpty {
+            notes.append(Note(
+                label: "Since your last clean-up",
+                value: "Measured on this Mac: what each cleaned place holds now, against what it held straight after the clean-up."
+            ))
+        }
+        if !survey.unreadableLocations.isEmpty {
+            notes.append(Note(
+                label: "Locations that could not be read",
+                value: "The figure is a floor until Winnow can read them. Full Disk Access is only used to measure."
+            ))
+        }
+        return notes
     }
 
     @ViewBuilder
@@ -114,6 +128,7 @@ struct OverviewPane: View {
                     ProgressView().controlSize(.small)
                     Text(survey.measuring.map { "Measuring \($0)…" } ?? "Measuring…")
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
             } else {
                 Text("Nothing measured yet.")
@@ -121,13 +136,20 @@ struct OverviewPane: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                // Stacked, not side by side: beside each other the figure
+                // and its label fought for width, and in a narrow column the
+                // figure lost and broke across two lines.
+                VStack(alignment: .leading, spacing: 0) {
                     Text(ByteFormat.string(survey.reclaimableTotal))
                         .font(.system(size: 40, weight: .semibold, design: .rounded))
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                     Text("can be freed, and stays freed")
                         .font(.title3)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
                 Breakdown(
                     findings: survey.lasting,
@@ -135,7 +157,6 @@ struct OverviewPane: View {
                     select: { state.navigation.selection = .finding($0) }
                 )
             }
-            .padding(.vertical, 6)
         }
     }
 
@@ -147,12 +168,14 @@ struct OverviewPane: View {
 
 /// What the reclaimable figure is made of: one bar, the largest items in
 /// colour, the rest gathered into "Other".
-private struct Breakdown: View {
+struct Breakdown: View {
     let findings: [Finding]
     let total: Int64
     let select: (String) -> Void
 
     private static let palette: [Color] = [.blue, .purple, .pink, .orange, .teal]
+    private static let gap: CGFloat = 2
+    private static let minimumSegment: CGFloat = 4
 
     private struct Slice: Identifiable {
         let id: String
@@ -188,27 +211,49 @@ private struct Breakdown: View {
         return slices
     }
 
+    /// Segment widths that add up to exactly `width`.
+    ///
+    /// Each sliver gets a minimum so it can be seen, and the minimums are
+    /// paid for by the large segments. Giving every segment its minimum on
+    /// top of its share is how the bar used to end up wider than its track,
+    /// with the last slivers hanging off the rounded end.
+    static func widths(for bytes: [Int64], in width: CGFloat) -> [CGFloat] {
+        guard !bytes.isEmpty else { return [] }
+        let available = max(0, width - gap * CGFloat(bytes.count - 1))
+        let sum = CGFloat(max(bytes.reduce(0, +), 1))
+        let shares = bytes.map { available * CGFloat($0) / sum }
+        let small = shares.map { $0 < minimumSegment }
+        let reserved = CGFloat(small.filter { $0 }.count) * minimumSegment
+        let large = zip(shares, small).filter { !$0.1 }.reduce(0) { $0 + $1.0 }
+        guard large > 0, reserved < available else {
+            // Nothing to borrow from: share the track evenly.
+            return bytes.map { _ in available / CGFloat(bytes.count) }
+        }
+        let scale = (available - reserved) / large
+        return zip(shares, small).map { $1 ? minimumSegment : $0 * scale }
+    }
+
     var body: some View {
         let slices = slices
         VStack(alignment: .leading, spacing: 12) {
             GeometryReader { geometry in
-                HStack(spacing: 2) {
-                    ForEach(slices) { slice in
+                let widths = Self.widths(for: slices.map(\.bytes), in: geometry.size.width)
+                HStack(spacing: Self.gap) {
+                    ForEach(Array(slices.enumerated()), id: \.element.id) { index, slice in
                         Rectangle()
                             .fill(slice.color)
-                            // Wide enough to see, without inflating a sliver
-                            // into a slab.
-                            .frame(width: max(3, geometry.size.width * CGFloat(slice.bytes) / CGFloat(max(total, 1)) - 2))
+                            .frame(width: widths[index])
                     }
-                    Spacer(minLength: 0)
                 }
                 .clipShape(.capsule)
             }
             .frame(height: 14)
             .accessibilityHidden(true)
 
+            // As many columns as fit, so a narrow window gets one column of
+            // whole names instead of two columns of "Brow…".
             LazyVGrid(
-                columns: [GridItem(.flexible(), spacing: 24), GridItem(.flexible())],
+                columns: [GridItem(.adaptive(minimum: 230), spacing: 24, alignment: .leading)],
                 alignment: .leading,
                 spacing: 6
             ) {
@@ -223,10 +268,14 @@ private struct Breakdown: View {
                             Text(ByteFormat.string(slice.bytes))
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
+                                .fixedSize()
                         }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    // A legend entry is not somewhere the keyboard focus ring
+                    // belongs; it drew a blue box round the first one.
+                    .focusEffectDisabled()
                     .disabled(slice.key == nil)
                 }
             }

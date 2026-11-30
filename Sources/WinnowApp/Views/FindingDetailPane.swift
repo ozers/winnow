@@ -24,12 +24,12 @@ struct FindingDetailPane: View {
     private var isTrash: Bool { target.key == Catalog.trashKey }
 
     var body: some View {
-        Form {
-            Section {
+        PaneScaffold {
+            Card {
                 header
             }
 
-            Section {
+            Card(padding: 14) {
                 HStack(spacing: 0) {
                     FactTile(
                         caption: "Recovery",
@@ -37,43 +37,44 @@ struct FindingDetailPane: View {
                         symbol: target.tier.symbol,
                         tint: target.tier.tint
                     )
-                    Divider()
+                    Divider().frame(height: 64)
                     FactTile(
                         caption: "Refills",
                         value: target.refill.shortLabel,
                         symbol: target.refill.symbol
                     )
-                    Divider()
+                    Divider().frame(height: 64)
                     FactTile(
                         caption: "Remove with",
                         value: finding.removal.label,
                         symbol: finding.removal.symbol
                     )
                 }
-                .padding(.vertical, 8)
             }
 
             if let reading {
-                Section("Since your last clean-up") {
-                    VStack(alignment: .leading, spacing: 6) {
+                CardTitle("Since your last clean-up")
+                Card {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text(reading.observation.shortSummary)
                         ShareBar(fraction: reading.observation.fraction, tint: .orange)
                     }
-                    .padding(.vertical, 4)
                 }
             }
 
             // For an advice-only item the command is the whole answer, so it
             // is not something to go looking for.
             if finding.isAdviceOnly, let command = target.cleanupCommand {
-                Section("Clear it with") {
+                CardTitle("Clear it with")
+                Card {
                     CommandRow(command: command)
                 }
             }
 
             if !finding.located.isEmpty {
-                Section(finding.located.count == 1 ? "Location" : "Locations") {
-                    ForEach(finding.located, id: \.path) { entry in
+                CardTitle(finding.located.count == 1 ? "Location" : "Locations")
+                Card {
+                    CardRows(data: finding.located, id: \.path) { entry in
                         LocationRow(
                             path: entry.path,
                             bytes: entry.total.reclaimable,
@@ -86,38 +87,53 @@ struct FindingDetailPane: View {
             }
 
             if showsMore {
-                Section {
-                    DetailField(label: "Made by", value: target.producer)
-                    DetailField(label: "If you delete it", value: target.consequence)
-                    DetailField(label: "Getting it back", value: target.regeneration.advice)
-                    DetailField(label: "Coming back on its own", value: target.refill.detail)
-                    if let reading {
-                        DetailField(label: "Measured on this Mac", value: reading.observation.summary)
-                    }
-                    if let note = finding.discrepancyNote {
-                        DetailField(label: "About this figure", value: note)
+                Card {
+                    CardRows(data: fields, id: \.label) { field in
+                        DetailField(label: field.label, value: field.value)
                     }
                 }
                 if !finding.isAdviceOnly, let command = target.regeneration.commandText {
-                    Section("To restore it") {
+                    CardTitle("To restore it")
+                    Card {
                         CommandRow(command: command)
                     }
                 }
             }
 
-            Section {
-                HStack {
-                    MoreButton(isExpanded: $showsMore)
-                    Spacer()
-                    // The way to the things Clean Up will not touch: one
-                    // item, named and confirmed.
-                    if let remove, finding.total.reclaimable > 0 {
-                        Button(isTrash ? "Empty Trash…" : "Move to Trash…", role: .destructive, action: remove)
-                    }
+            HStack {
+                MoreButton(isExpanded: $showsMore)
+                Spacer()
+                // The way to the things Clean Up will not touch on its own:
+                // one item, named and confirmed.
+                if let remove, finding.total.reclaimable > 0 {
+                    Button(isTrash ? "Empty Trash…" : "Move to Trash…", role: .destructive, action: remove)
+                        .secondaryActionStyle()
                 }
             }
+            .padding(.horizontal, 6)
+            .padding(.top, 2)
         }
-        .formStyle(.grouped)
+    }
+
+    private struct Field {
+        let label: String
+        let value: String
+    }
+
+    private var fields: [Field] {
+        var fields = [
+            Field(label: "Made by", value: target.producer),
+            Field(label: "If you delete it", value: target.consequence),
+            Field(label: "Getting it back", value: target.regeneration.advice),
+            Field(label: "Coming back on its own", value: target.refill.detail),
+        ]
+        if let reading {
+            fields.append(Field(label: "Measured on this Mac", value: reading.observation.summary))
+        }
+        if let note = finding.discrepancyNote {
+            fields.append(Field(label: "About this figure", value: note))
+        }
+        return fields
     }
 
     private var header: some View {
@@ -127,6 +143,8 @@ struct FindingDetailPane: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(target.title)
                         .font(.title2.weight(.semibold))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
                     Text(target.producer)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -139,6 +157,9 @@ struct FindingDetailPane: View {
                     Text(ByteFormat.string(finding.total.reclaimable))
                         .font(.system(.title, design: .rounded).weight(.semibold))
                         .monospacedDigit()
+                        // A size is never the thing that gets cut short.
+                        .fixedSize()
+                        .layoutPriority(1)
                 }
             }
 
@@ -151,6 +172,5 @@ struct FindingDetailPane: View {
                 }
             }
         }
-        .padding(.vertical, 6)
     }
 }

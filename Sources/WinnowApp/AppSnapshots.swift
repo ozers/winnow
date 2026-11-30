@@ -137,6 +137,14 @@ enum AppSnapshots {
                 renderWindow(state(), showing: pane, named: "\(name)-\(self.name(scheme))", scheme: scheme, in: base)
             }
         }
+        // The sizes that break layouts: as small as the window goes, with the
+        // sidebar dragged as wide as it goes, and much wider than designed for.
+        for (name, pane) in panes.prefix(2) {
+            renderWindow(state(), showing: pane, named: "\(name)-narrow", scheme: .dark, size: NSSize(width: 100, height: 100), in: base)
+            renderWindow(state(), showing: pane, named: "\(name)-narrow-wide-sidebar", scheme: .dark, size: NSSize(width: 100, height: 100), sidebarWidth: 600, in: base)
+            renderWindow(state(), showing: pane, named: "\(name)-wide", scheme: .dark, size: NSSize(width: 1500, height: 900), in: base)
+        }
+
         // The same panes with "More…" open.
         expandsMore = true
         for (name, pane) in panes {
@@ -247,7 +255,20 @@ enum AppSnapshots {
         return function(.null, 1 << 3, UInt32(window.windowNumber), 1 | (1 << 3))?.takeRetainedValue()
     }
 
-    private static func renderWindow(_ state: AppState, showing pane: Pane, named name: String, scheme: ColorScheme, in base: URL) {
+    /// - Parameters:
+    ///   - size: the window's frame size. Pass something below the window's
+    ///     minimum to get the minimum, which is the size worth looking at.
+    ///   - sidebarWidth: drags the sidebar's divider there first, the way a
+    ///     user would, to see what a wide sidebar does to the detail column.
+    private static func renderWindow(
+        _ state: AppState,
+        showing pane: Pane,
+        named name: String,
+        scheme: ColorScheme,
+        size: NSSize = NSSize(width: 900, height: 620),
+        sidebarWidth: CGFloat? = nil,
+        in base: URL
+    ) {
         _ = NSApplication.shared
         state.navigation.selection = pane
 
@@ -255,8 +276,26 @@ enum AppSnapshots {
         window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
         // Far off any screen, and never made key: the window has to exist and
         // lay itself out, not be seen.
-        window.setFrame(NSRect(x: -20_000, y: -20_000, width: 900, height: 620), display: false)
+        let clamped = NSSize(
+            width: max(size.width, window.minSize.width),
+            height: max(size.height, window.minSize.height)
+        )
+        window.setFrame(NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: clamped), display: false)
         window.orderBack(nil)
+
+        if let sidebarWidth {
+            for _ in 0..<6 { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+            func splitView(in view: NSView) -> NSSplitView? {
+                if let split = view as? NSSplitView { return split }
+                for subview in view.subviews {
+                    if let found = splitView(in: subview) { return found }
+                }
+                return nil
+            }
+            if let root = window.contentView, let split = splitView(in: root) {
+                split.setPosition(sidebarWidth, ofDividerAt: 0)
+            }
+        }
 
         // SwiftUI fills lists and resolves the toolbar over a few turns of the
         // run loop, not synchronously.

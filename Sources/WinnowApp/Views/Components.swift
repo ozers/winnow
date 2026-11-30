@@ -49,6 +49,7 @@ struct LocationRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
+                .help(path)
             Spacer(minLength: 8)
             // "Zero KB" beside a folder Winnow was not allowed to open is a
             // refusal reported as a measurement.

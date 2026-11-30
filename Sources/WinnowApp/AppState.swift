@@ -85,8 +85,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.title = "Winnow"
         window.toolbarStyle = .unified
-        window.setContentSize(NSSize(width: 900, height: 580))
-        window.contentMinSize = NSSize(width: 720, height: 440)
+        window.setContentSize(NSSize(width: 940, height: 620))
+        // The narrowest sidebar plus the narrowest detail column the split
+        // view declares, so the window cannot be made smaller than its
+        // content can be laid out.
+        window.contentMinSize = NSSize(width: 700, height: 480)
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()

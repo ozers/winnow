@@ -24,20 +24,26 @@ struct SpaceHeaderView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(space.volumeName)
                     .font(isProminent ? .title2.weight(.semibold) : .headline)
-                Spacer()
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 12)
                 Text("\(ByteFormat.string(space.strictlyFree)) free")
                     .font(isProminent ? .title2.weight(.semibold) : .headline)
                     .foregroundStyle(isLow ? .orange : .primary)
                     .monospacedDigit()
+                    .fixedSize()
+                    .layoutPriority(1)
             }
 
             capacityBar
 
             HStack(spacing: 4) {
                 Text("\(ByteFormat.string(space.used)) used of \(ByteFormat.string(space.total))")
+                    .lineLimit(1)
                 if space.purgeable > 0 {
                     Text("·")
                     Text("\(ByteFormat.string(space.purgeable)) purgeable")
+                        .lineLimit(1)
                         .help("""
                             Snapshots and evictable iCloud files. Finder counts this as free \
                             space; macOS only releases it when something needs the room. \

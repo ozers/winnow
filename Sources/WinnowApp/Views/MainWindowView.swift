@@ -37,9 +37,15 @@ struct MainWindowView: View {
                     }
                 }
             }
-            .navigationSplitViewColumnWidth(min: 250, ideal: 300, max: 380)
+            // Narrow enough at its widest that it cannot crowd the detail
+            // column out: dragged to 380 in a small window, it left the
+            // figures beside it wrapping across two lines.
+            .navigationSplitViewColumnWidth(min: 220, ideal: 270, max: 320)
         } detail: {
             detail
+                // Below this the content stops making sense, so the column
+                // stops shrinking and the sidebar gives way instead.
+                .navigationSplitViewColumnWidth(min: 460, ideal: 640)
         }
         .navigationTitle("Winnow")
         .navigationSubtitle(subtitle)
@@ -87,6 +93,8 @@ struct MainWindowView: View {
                     systemImage: "questionmark.folder",
                     description: Text("This item was not found by the last scan.")
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Backdrop())
             }
         case .overview, nil:
             OverviewPane(state: state)
@@ -127,6 +135,8 @@ private struct SidebarRow: View {
         HStack(spacing: 6) {
             Label(finding.target.title, systemImage: finding.target.symbol)
                 .lineLimit(1)
+                // The full name, for the ones the sidebar has to cut short.
+                .help(finding.target.title)
             Spacer(minLength: 6)
             // Advice-only rows have nothing for Winnow to measure, so they get
             // no figure rather than a confident zero.
