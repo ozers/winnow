@@ -16,7 +16,7 @@ struct Winnow: ParsableCommand {
         Only `winnow sweep` removes anything, and it previews by default.
         """,
         version: "0.1.0",
-        subcommands: [Space.self, Targets.self, Scan.self, Sweep.self],
+        subcommands: [Space.self, Targets.self, Scan.self, Sweep.self, Doctor.self],
         defaultSubcommand: Targets.self
     )
 }

@@ -82,6 +82,7 @@ winnow space      # free space, in the three different senses macOS means it
 winnow targets    # measure known developer caches and build products
 winnow scan PATH  # total any directory tree
 winnow sweep      # preview a removal; --apply carries it out
+winnow doctor     # check Spotlight and low free space; changes nothing
 ```
 
 `winnow targets --explain` adds, for every item: which tool created it, what you
@@ -221,10 +222,71 @@ the interval refilled nothing while asleep.
 The ledger only reports. Which targets a bulk sweep reaches is still decided by
 the catalog, so the same command sweeps the same things on every Mac.
 
+## Spotlight and a full disk
+
+Two things go wrong on a Mac that is short of space or has just been cleaned:
+search stops finding your files, and the disk gets too full for macOS to do its
+own work. `winnow doctor` checks both, without root, and changes nothing.
+
+```
+Free space: low
+     8,77 GB  free right now on Macintosh HD
+     1,05 GB  more is purgeable — macOS releases it when it decides to, not on request
+  Low below 15 GB, critical below 5 GB. Those lines are Winnow's, not Apple's.
+
+      9,4 GB  swap files on this disk (7,68 GB in use)
+        none  local Time Machine snapshots
+     2,14 GB  macOS update downloads in /Library/Updates
+              Software Update manages these. Winnow leaves them alone.
+  ...
+
+Spotlight
+  Macintosh HD (your files)          not indexed
+    Spotlight is not indexing the volume your files are on, so searching for
+    your own documents finds nothing. Winnow cannot tell whether this was
+    turned off on purpose.
+
+    Winnow does not run these. To do it yourself:
+      sudo mdutil -i on /System/Volumes/Data
+  KIOXIA                             working — found "DEVELOPMENT"
+```
+
+That is a real run, on the Mac this was written on, and the finding was real:
+indexing of the data volume was off.
+
+**Spotlight.** `mdutil -s` says what each volume is *configured* to do. An index
+can be switched on and still be empty or stale, which is what people mean by
+"Spotlight is broken", so for an enabled volume the doctor also asks `mdfind`
+for a few items it can see on disk — by exact name, in their own folder, and
+only items over an hour old so the indexer has had time to reach them. A
+volume that answers is *working*. One that does not is *missing things*, with
+the honest list of reasons: a damaged or stale index, a rebuild in progress, or
+a folder excluded under Search Privacy. A `mdutil` or `mdfind` that hangs is
+killed after a deadline and reported as *could not tell*, never as working.
+Repairs — `mdutil -i on`, `mdutil -E` — need an administrator, so they are
+printed, with what they do, not run.
+
+Winnow's own sweeps do not reach the index. `~/Library/Caches/com.apple.Spotlight`
+looks like it should matter, and `user.caches` does sweep it, but it holds about
+a megabyte of compiled CoreML models; on the Mac above it was back, unprompted,
+within about half an hour. The indexes live in `.Spotlight-V100` on each volume
+(root-only) and in `~/Library/Metadata/CoreSpotlight`, which is now part of the
+never-deleted floor, with a test that no catalog target reaches either.
+
+**Low space.** Levels use the strict free figure, because purgeable space is
+released when macOS decides to, not when a write needs it. Below the line the
+doctor says what is at risk — updates that need room to download and install,
+swap that lives on the same disk and has to grow into it — and shows what is
+taking the room that is not yours to sweep: swap, local Time Machine snapshots,
+staged update downloads. It suggests `winnow sweep` as a preview, and, when
+there are local snapshots, the `tmutil` command that thins them now instead of
+when macOS gets around to it. Thresholds move with `--low-gb` and
+`--critical-gb`; the low default is the same one the menu-bar app warns at.
+
 ## Safety
 
 - A floor of never-deleted paths — Documents, Desktop, Photos, Mail, Keychains,
-  iCloud Drive, `.ssh`, `.gnupg`, `.aws` — that no catalog rule can reach past.
+  iCloud Drive, the per-user Spotlight index, `.ssh`, `.gnupg`, `.aws` — that no catalog rule can reach past.
   A test asserts the catalog stays inside it.
 - Glob patterns accept at most one `*`. Anything cleverer is refused rather than
   interpreted, so a rule cannot quietly widen its own reach.
@@ -249,6 +311,7 @@ WinnowKit
   Model/     byte totals that carry their own uncertainty
   Catalog/   what is cleanable, what it costs, how it comes back
   Safety/    the floor
+  Doctor/    read-only checks of Spotlight and free space
 WinnowCLI    the command-line front end
 WinnowApp    the menu-bar app
 ```

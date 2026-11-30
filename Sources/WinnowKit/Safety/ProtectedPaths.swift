@@ -39,6 +39,11 @@ public enum ProtectedPaths {
         "~/Library/Preferences",
         "~/Library/Application Support",
         "~/Library/Mobile Documents",   // iCloud Drive
+        // The per-user Spotlight index of what apps donate — Mail, Notes,
+        // Messages. Deleting it does not free space for long and leaves
+        // search broken until macOS rebuilds it; the cache folder named
+        // com.apple.Spotlight under ~/Library/Caches is not this.
+        "~/Library/Metadata/CoreSpotlight",
         "~/.ssh",
         "~/.gnupg",
         "~/.aws",

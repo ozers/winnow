@@ -17,7 +17,7 @@ final class SpaceMonitor {
 
     /// Below this, the menu bar switches to a warning glyph.
     var lowSpaceThreshold: Int64 {
-        get { Int64(UserDefaults.standard.integer(forKey: Self.thresholdKey).nonZero ?? 15) * 1_000_000_000 }
+        get { Int64(UserDefaults.standard.integer(forKey: Self.thresholdKey).nonZero ?? LowSpacePolicy.defaultLowGB) * 1_000_000_000 }
         set { UserDefaults.standard.set(Int(newValue / 1_000_000_000), forKey: Self.thresholdKey) }
     }
 
