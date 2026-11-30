@@ -2,10 +2,14 @@ import AppKit
 import SwiftUI
 import WinnowKit
 
-/// The disk as a whole: what is free, what could be, and what Winnow could not
-/// see.
+/// The disk as a whole, drawn: what is free, what could be freed and what it
+/// is made of. The sentences that qualify those figures are under "More…".
 struct OverviewPane: View {
     let state: AppState
+
+    // Starts open only when the snapshot harness asks, so the expanded
+    // layout can be looked at too.
+    @State private var showsMore = AppSnapshots.expandsMore
 
     private var survey: SurveyModel { state.survey }
     private var monitor: SpaceMonitor { state.monitor }
@@ -29,38 +33,70 @@ struct OverviewPane: View {
             }
 
             if !survey.refillReadings.isEmpty {
-                Section {
+                Section("Since your last sweep") {
                     ForEach(survey.refillReadings) { reading in
                         Button {
                             state.navigation.selection = .finding(reading.key)
                         } label: {
-                            LabeledContent(reading.title, value: reading.observation.summary)
-                                .contentShape(.rect)
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(reading.title)
+                                    Spacer()
+                                    Text(reading.observation.shortSummary)
+                                        .foregroundStyle(.secondary)
+                                }
+                                ShareBar(fraction: reading.observation.fraction, tint: .orange)
+                            }
+                            .padding(.vertical, 4)
+                            .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                     }
-                } header: {
-                    Text("Since your last sweep")
-                } footer: {
-                    Text("Measured on this Mac: what each swept place holds now, against what it held straight after the sweep.")
                 }
             }
 
             if !survey.unreadableLocations.isEmpty {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(
-                            "\(survey.unreadableLocations.count) locations could not be read",
-                            systemImage: "lock"
-                        )
-                        .fontWeight(.medium)
-                        Text("The figure above is a floor until Winnow can read them. Full Disk Access is only used to measure.")
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button("Open Privacy & Security…", action: openFullDiskAccessSettings)
-                            .padding(.top, 2)
+                    HStack {
+                        Label("\(survey.unreadableLocations.count) locations could not be read", systemImage: "lock")
+                        Spacer()
+                        Button("Grant Access…", action: openFullDiskAccessSettings)
                     }
-                    .padding(.vertical, 4)
+                }
+            }
+
+            if showsMore {
+                Section {
+                    DetailField(
+                        label: "How the figure is measured",
+                        value: "As private bytes, so clones and snapshot-held data are already excluded. Treat it as a floor, never a promise."
+                    )
+                    let totals = survey.totals
+                    if totals.returningCount > 0 {
+                        DetailField(
+                            label: "Not counted",
+                            value: "\(ByteFormat.string(totals.returning)) sits in \(totals.returningCount == 1 ? "a cache" : "caches") that refill within minutes. Listed in the sidebar, left out of the figure."
+                        )
+                    }
+                    if !survey.refillReadings.isEmpty {
+                        DetailField(
+                            label: "Since your last sweep",
+                            value: "Measured on this Mac: what each swept place holds now, against what it held straight after the sweep."
+                        )
+                    }
+                    if !survey.unreadableLocations.isEmpty {
+                        DetailField(
+                            label: "Locations that could not be read",
+                            value: "The figure is a floor until Winnow can read them. Full Disk Access is only used to measure."
+                        )
+                    }
+                }
+            }
+
+            if !survey.findings.isEmpty {
+                Section {
+                    MoreButton(isExpanded: $showsMore)
+                        .frame(maxWidth: .infinity, alignment: .center)
                 }
             }
         }
@@ -77,32 +113,24 @@ struct OverviewPane: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Text("Nothing measured yet. Scanning only reads; it never deletes anything.")
+                Text("Nothing measured yet.")
                     .foregroundStyle(.secondary)
             }
         } else {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(ByteFormat.string(survey.reclaimableTotal))
-                    .font(.system(size: 40, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                Text("would be freed, and stay freed, across \(survey.totals.lastingCount) items")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                Text("Measured as private bytes, so clones and snapshot-held data are already excluded. Treat it as a floor, never a promise.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 4)
-
-                // Named, but kept out of the figure above. A cache that is
-                // back before the window closes was never space reclaimed.
-                let totals = survey.totals
-                if totals.returningCount > 0 {
-                    Text("\(ByteFormat.string(totals.returning)) more sits in \(totals.returningCount == 1 ? "a cache" : "caches") that refill within minutes. Listed in the sidebar, not counted here.")
-                        .font(.callout)
-                        .foregroundStyle(.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(ByteFormat.string(survey.reclaimableTotal))
+                        .font(.system(size: 40, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                    Text("can be freed, and stays freed")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
                 }
+                Breakdown(
+                    findings: survey.lasting,
+                    total: survey.reclaimableTotal,
+                    select: { state.navigation.selection = .finding($0) }
+                )
             }
             .padding(.vertical, 6)
         }
@@ -111,5 +139,94 @@ struct OverviewPane: View {
     private func openFullDiskAccessSettings() {
         let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
         NSWorkspace.shared.open(url)
+    }
+}
+
+/// What the reclaimable figure is made of: one bar, the largest items in
+/// colour, the rest gathered into "Other".
+private struct Breakdown: View {
+    let findings: [Finding]
+    let total: Int64
+    let select: (String) -> Void
+
+    private static let palette: [Color] = [.blue, .purple, .pink, .orange, .teal]
+
+    private struct Slice: Identifiable {
+        let id: String
+        let title: String
+        let bytes: Int64
+        let color: Color
+        /// The item to open, or `nil` for "Other".
+        let key: String?
+    }
+
+    private var slices: [Slice] {
+        let top = findings.prefix(Self.palette.count)
+        var slices = top.enumerated().map { index, finding in
+            Slice(
+                id: finding.target.key,
+                title: finding.target.title,
+                bytes: finding.total.reclaimable,
+                color: Self.palette[index],
+                key: finding.target.key
+            )
+        }
+        let rest = findings.dropFirst(Self.palette.count)
+        let restBytes = rest.reduce(0) { $0 + $1.total.reclaimable }
+        if restBytes > 0 {
+            slices.append(Slice(
+                id: "other",
+                title: "\(rest.count) more",
+                bytes: restBytes,
+                color: .gray,
+                key: nil
+            ))
+        }
+        return slices
+    }
+
+    var body: some View {
+        let slices = slices
+        VStack(alignment: .leading, spacing: 12) {
+            GeometryReader { geometry in
+                HStack(spacing: 2) {
+                    ForEach(slices) { slice in
+                        Rectangle()
+                            .fill(slice.color)
+                            // Wide enough to see, without inflating a sliver
+                            // into a slab.
+                            .frame(width: max(3, geometry.size.width * CGFloat(slice.bytes) / CGFloat(max(total, 1)) - 2))
+                    }
+                    Spacer(minLength: 0)
+                }
+                .clipShape(.capsule)
+            }
+            .frame(height: 14)
+            .accessibilityHidden(true)
+
+            LazyVGrid(
+                columns: [GridItem(.flexible(), spacing: 24), GridItem(.flexible())],
+                alignment: .leading,
+                spacing: 6
+            ) {
+                ForEach(slices) { slice in
+                    Button {
+                        if let key = slice.key { select(key) }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Circle().fill(slice.color).frame(width: 9, height: 9)
+                            Text(slice.title).lineLimit(1)
+                            Spacer(minLength: 6)
+                            Text(ByteFormat.string(slice.bytes))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(slice.key == nil)
+                }
+            }
+        }
     }
 }

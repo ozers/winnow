@@ -40,6 +40,14 @@ public struct RefillObservation: Sendable, Equatable {
         return "\(ByteFormat.string(returned)) of \(ByteFormat.string(moved)) back \(after) (\(percent)%)"
     }
 
+    /// The same reading in a few words, for a row that also draws it.
+    public var shortSummary: String {
+        let after = "after \(Self.duration(elapsed))"
+        if returned <= 0 { return "Nothing back \(after)" }
+        if returned > moved { return "\(ByteFormat.string(returned)) built up \(after)" }
+        return "\(Int((fraction * 100).rounded()))% back \(after)"
+    }
+
     /// Coarse on purpose. "2 minutes" and "3 days" are what a reader needs;
     /// "2 minutes 14 seconds" claims a precision one reading does not have.
     static func duration(_ seconds: TimeInterval) -> String {

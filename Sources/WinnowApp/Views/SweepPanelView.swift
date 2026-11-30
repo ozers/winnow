@@ -13,6 +13,8 @@ import WinnowKit
 struct SweepPanelView: View {
     let sweep: SweepModel
 
+    @State private var showsMore = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             switch sweep.phase {
@@ -43,13 +45,14 @@ struct SweepPanelView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Move \(ByteFormat.string(plan.totalMeasured)) to the Trash?")
                     .font(.headline)
-                Text("Nothing is deleted. These go to the Trash, and your free space will not change until you empty it.")
-                    .font(.caption)
+                // The one sentence that stays in view: it is what stops
+                // "my free space did not change" being read as a failure.
+                Text("Free space changes when you empty the Trash.")
+                    .font(.callout)
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(offered) { finding in
                     SweepTickRow(
                         finding: finding,
@@ -59,23 +62,29 @@ struct SweepPanelView: View {
                 }
             }
 
-            Text("Only caches their own tool refills unprompted are offered here. Anything that costs a rebuild, or that only you can judge, is reachable from the command line with winnow sweep --only.")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
+            if showsMore {
+                Text("Only caches their own tool refills unprompted are offered here. Anything that costs a rebuild, or that only you can judge, is reachable from the command line with winnow sweep --only.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             HStack(spacing: 8) {
+                MoreButton(isExpanded: $showsMore)
+                if plan.isEmpty {
+                    Text("Nothing selected.")
+                        .font(.callout)
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer()
+                // Cancel on the left of the action, as macOS sheets have it.
+                Button("Cancel", action: sweep.cancel)
+                    .keyboardShortcut(.cancelAction)
                 Button("Move to Trash", action: sweep.apply)
                     .keyboardShortcut(.defaultAction)
                     .disabled(plan.isEmpty)
-                Button("Cancel", action: sweep.cancel)
-                    .keyboardShortcut(.cancelAction)
-                if plan.isEmpty {
-                    Text("Nothing selected.")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
             }
+            .padding(.top, 4)
         }
     }
 
@@ -234,7 +243,7 @@ private struct SweepTickRow: View {
             HStack(spacing: 8) {
                 Image(systemName: isOn ? "checkmark.square.fill" : "square")
                     .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-                    .font(.system(size: 13))
+                    .font(.system(size: 16))
                 Text(ByteFormat.string(finding.total.reclaimable))
                     .monospacedDigit()
                     .frame(width: 72, alignment: .trailing)
@@ -244,7 +253,7 @@ private struct SweepTickRow: View {
                     .foregroundStyle(isOn ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
                 Spacer(minLength: 0)
             }
-            .font(.caption)
+            .font(.body)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

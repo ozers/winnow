@@ -53,10 +53,13 @@ once at launch, so opening it shows an answer rather than a button.
 
 **The window** answers "what is all this". Open Winnow from the panel, click
 one of the three items, or launch the app again from Spotlight. It is the
-standard macOS shape: every measured item in a sidebar, and on the right the
-thing other cleaners leave out — which tool created it, what you will notice
-once it is gone, what brings it back, whether it returns on its own, and where
-it lives, with a button to show each location in Finder. Items only a tool can
+standard macOS shape: every measured item in a sidebar, and on the right what
+you need to decide, drawn rather than written — its size and share of the
+total, how it comes back, whether it refills, how it is removed, and where it
+lives, with a button to show each location in Finder. The thing other cleaners
+leave out — what you will notice once it is gone, and the exact way back — is
+one click further, under *More…*, so the explanation is there when you want
+it and out of the way when you do not. Items only a tool can
 safely remove — Docker's disk image, orphaned simulator runtimes — are listed
 with their command and a copy button, and Winnow does not touch them itself.
 

@@ -206,6 +206,10 @@ import Testing
             || more.summary.hasSuffix("built up 24 minutes after the last sweep, which moved 7.6 MB"))
         #expect(!more.summary.contains("%"))
 
+        #expect(back.shortSummary == "44% back after 2 minutes")
+        #expect(none.shortSummary == "Nothing back after 3 days")
+        #expect(more.shortSummary.hasSuffix("built up after 24 minutes"))
+
         #expect(RefillObservation.duration(60) == "1 minute")
         #expect(RefillObservation.duration(3_600) == "1 hour")
         #expect(RefillObservation.duration(47 * 3_600) == "47 hours")

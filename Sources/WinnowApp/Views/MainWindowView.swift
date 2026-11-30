@@ -37,7 +37,7 @@ struct MainWindowView: View {
                     }
                 }
             }
-            .navigationSplitViewColumnWidth(min: 230, ideal: 270, max: 360)
+            .navigationSplitViewColumnWidth(min: 250, ideal: 300, max: 380)
         } detail: {
             detail
         }
@@ -73,7 +73,11 @@ struct MainWindowView: View {
         switch state.navigation.selection {
         case .finding(let key):
             if let finding = survey.finding(key) {
-                FindingDetailPane(finding: finding, reading: survey.reading(for: key))
+                FindingDetailPane(
+                    finding: finding,
+                    reading: survey.reading(for: key),
+                    shareOfTotal: share(of: finding)
+                )
                     // A new item starts at the top, not wherever the last one
                     // was scrolled to.
                     .id(key)
@@ -87,6 +91,15 @@ struct MainWindowView: View {
         case .overview, nil:
             OverviewPane(state: state)
         }
+    }
+
+    /// Only for items the headline figure counts: a share of a total the item
+    /// is not part of would be a made-up number.
+    private func share(of finding: Finding) -> Double? {
+        let total = survey.reclaimableTotal
+        guard total > 0, !finding.isAdviceOnly, finding.target.refill.isWorthCounting,
+              finding.total.reclaimable > 0 else { return nil }
+        return Double(finding.total.reclaimable) / Double(total)
     }
 
     private var subtitle: String {
@@ -112,7 +125,7 @@ private struct SidebarRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(finding.target.title)
+            Label(finding.target.title, systemImage: finding.target.symbol)
                 .lineLimit(1)
             Spacer(minLength: 6)
             // Advice-only rows have nothing for Winnow to measure, so they get

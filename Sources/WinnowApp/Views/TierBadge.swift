@@ -18,14 +18,7 @@ struct TierBadge: View {
             .foregroundStyle(tint)
     }
 
-    private var tint: Color {
-        switch tier {
-        case .regenerating: return .green
-        case .rebuildCost: return .blue
-        case .explicit: return .orange
-        case .userDecision: return .secondary
-        }
-    }
+    private var tint: Color { tier.tint }
 }
 
 extension Tier {

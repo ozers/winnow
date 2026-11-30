@@ -20,6 +20,10 @@ import WinnowKit
 @MainActor
 enum AppSnapshots {
 
+    /// Whether panes start with "More…" open. False in the running app; the
+    /// harness flips it to draw the expanded layouts.
+    static var expandsMore = false
+
     static func write(to directory: String) {
         let base = URL(fileURLWithPath: directory, isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
@@ -86,6 +90,12 @@ enum AppSnapshots {
                 renderWindow(state(), showing: pane, named: "\(name)-\(self.name(scheme))", scheme: scheme, in: base)
             }
         }
+        // The same panes with "More…" open.
+        expandsMore = true
+        for (name, pane) in panes {
+            renderWindow(state(), showing: pane, named: "\(name)-more", scheme: .light, in: base)
+        }
+        expandsMore = false
 
         FileHandle.standardError.write(Data("snapshots written to \(base.path)\n".utf8))
     }

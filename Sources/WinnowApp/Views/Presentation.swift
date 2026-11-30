@@ -1,0 +1,165 @@
+import SwiftUI
+import WinnowKit
+
+// How catalog facts are drawn. Nothing here decides anything: the tier, the
+// refill class and the sweep selection all come from WinnowKit, and this only
+// picks a symbol, a colour and three words for each.
+
+extension Tier {
+    var tint: Color {
+        switch self {
+        case .regenerating: return .green
+        case .rebuildCost: return .blue
+        case .explicit: return .orange
+        case .userDecision: return .gray
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .regenerating: return "arrow.triangle.2.circlepath"
+        case .rebuildCost: return "hammer"
+        case .explicit: return "terminal"
+        case .userDecision: return "person.crop.circle.badge.questionmark"
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .regenerating: return "Rebuilds itself"
+        case .rebuildCost: return "Costs a rebuild"
+        case .explicit: return "Needs a command"
+        case .userDecision: return "Your call"
+        }
+    }
+}
+
+extension Refill {
+    var symbol: String {
+        switch self {
+        case .immediately: return "bolt"
+        case .asYouWork: return "clock"
+        case .whenYouBuild: return "hammer"
+        case .staysGone: return "checkmark.circle"
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .immediately: return "In minutes"
+        case .asYouWork: return "As you work"
+        case .whenYouBuild: return "On next build"
+        case .staysGone: return "Never"
+        }
+    }
+}
+
+extension Target {
+    /// A symbol for the tool that made this, chosen from the catalog key so a
+    /// new target gets a sensible one without anyone remembering to add it.
+    var symbol: String {
+        let family = key.split(separator: ".").first.map(String.init) ?? key
+        switch family {
+        case "xcode", "swiftpm", "carthage", "cocoapods": return "hammer"
+        case "simulator": return "iphone"
+        case "android": return "smartphone"
+        case "flutter", "pub": return "square.stack.3d.up"
+        case "npm", "yarn", "pnpm", "bun", "pip", "uv", "python", "cargo", "go",
+             "gradle", "maven", "homebrew":
+            return "shippingbox"
+        case "playwright", "puppeteer", "browser", "electron": return "globe"
+        case "docker": return "cube.box"
+        case "jetbrains", "vscode": return "chevron.left.forwardslash.chevron.right"
+        case "huggingface", "ollama": return "brain"
+        case "trash": return "trash"
+        case "saved-state": return "macwindow"
+        case "user": return key.hasSuffix("logs") ? "doc.text" : "archivebox"
+        default: return "folder"
+        }
+    }
+}
+
+extension Finding {
+    /// How this item is removed, in three words and a symbol.
+    var removal: (label: String, symbol: String) {
+        if isAdviceOnly { return ("Its own tool", "wrench.and.screwdriver") }
+        let offered = DeletionPlan.Selection.selfRebuilding.offered(from: [self])
+        return offered.isEmpty ? ("Command line", "terminal") : ("Review Sweep", "trash")
+    }
+}
+
+/// A target's symbol on a tinted square, the way System Settings draws one.
+struct IconTile: View {
+    let symbol: String
+    let tint: Color
+    var size: CGFloat = 44
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.45, weight: .medium))
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(tint.opacity(0.15), in: .rect(cornerRadius: size * 0.24))
+            .accessibilityHidden(true)
+    }
+}
+
+/// One fact as a symbol, a value and a small caption: what a paragraph was
+/// saying, in the space of a glance.
+struct FactTile: View {
+    let caption: String
+    let value: String
+    let symbol: String
+    var tint: Color = .secondary
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.title2)
+                .foregroundStyle(tint)
+                .frame(height: 26)
+            Text(value)
+                .font(.callout.weight(.medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(caption)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(caption): \(value)")
+    }
+}
+
+/// The "More…" button every pane uses to keep its prose out of the way.
+struct MoreButton: View {
+    @Binding var isExpanded: Bool
+
+    var body: some View {
+        Button(isExpanded ? "Less" : "More…") {
+            withAnimation(.snappy(duration: 0.25)) { isExpanded.toggle() }
+        }
+        // Drawn in SwiftUI rather than with `.link`, whose AppKit control
+        // the snapshot harness renders as a placeholder.
+        .buttonStyle(.plain)
+        .foregroundStyle(.tint)
+    }
+}
+
+/// A thin bar showing a share of something.
+struct ShareBar: View {
+    let fraction: Double
+    var tint: Color = .accentColor
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.quaternary)
+                Capsule().fill(tint)
+                    .frame(width: max(4, geometry.size.width * min(max(fraction, 0), 1)))
+            }
+        }
+        .frame(height: 6)
+    }
+}
