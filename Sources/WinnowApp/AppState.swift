@@ -125,6 +125,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Launching Winnow again while it is running — from Spotlight, Finder or
     /// the Dock — is someone asking to see it. A menu bar app that answers
     /// that with nothing looks broken.
+    /// A quit during a clean-up waits for it. The engine detaches entries
+    /// before removing them; stopping in between leaves them detached, still
+    /// taking space, and out of sight.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let cleanup = AppState.shared.cleanup
+        guard cleanup.isRunning else { return .terminateNow }
+        cleanup.whenRunEnds = { sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         AppState.shared.openWindow()
         return true

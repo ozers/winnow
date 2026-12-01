@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import WinnowKit
 
@@ -253,5 +254,14 @@ struct GlassGroup<Content: View>: View {
         } else {
             content
         }
+    }
+}
+
+/// The one System Settings pane Winnow sends people to.
+enum SystemSettings {
+    @MainActor
+    static func openFullDiskAccess() {
+        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
+        NSWorkspace.shared.open(url)
     }
 }

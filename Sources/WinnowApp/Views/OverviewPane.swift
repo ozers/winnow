@@ -66,7 +66,7 @@ struct OverviewPane: View {
                         Label("\(survey.unreadableLocations.count) locations could not be read", systemImage: "lock")
                             .lineLimit(1)
                         Spacer(minLength: 8)
-                        Button("Grant Access…", action: openFullDiskAccessSettings)
+                        Button("Grant Access…", action: SystemSettings.openFullDiskAccess)
                             .secondaryActionStyle()
                     }
                 }
@@ -159,11 +159,6 @@ struct OverviewPane: View {
             }
         }
     }
-
-    private func openFullDiskAccessSettings() {
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
-        NSWorkspace.shared.open(url)
-    }
 }
 
 /// What the reclaimable figure is made of: one bar, the largest items in
@@ -174,7 +169,9 @@ struct Breakdown: View {
     let select: (String) -> Void
 
     private static let palette: [Color] = [.blue, .purple, .pink, .orange, .teal]
-    private static let gap: CGFloat = 2
+    /// Between segments. `widths(for:in:)` subtracts it, so a bar drawn
+    /// from those widths must lay them out with exactly this spacing.
+    static let gap: CGFloat = 2
     private static let minimumSegment: CGFloat = 4
 
     private struct Slice: Identifiable {

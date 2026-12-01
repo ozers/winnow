@@ -199,7 +199,32 @@ import Testing
 
             let proposal = CleanupProposal(findings: findings)
             #expect(proposal.bucket(.trash) == nil)
+            #expect(proposal.trashIsUnreadable)
             #expect(proposal.plans(enabling: CleanupProposal.defaultGroups).emptyTrash == nil)
+        }
+    }
+
+    // Asking for access is the answer to one of these and not the other.
+    @Test("a Trash that is not there is not reported as unreadable")
+    func missingTrash() throws {
+        try withScratch { root in
+            var findings = try fixture(root)
+            let index = try #require(findings.firstIndex { $0.target.key == Catalog.trashKey })
+            findings[index].located = []
+            findings[index].gaps = []
+
+            let proposal = CleanupProposal(findings: findings)
+            #expect(proposal.bucket(.trash) == nil)
+            #expect(!proposal.trashIsUnreadable)
+        }
+    }
+
+    @Test("a readable Trash is not reported as unreadable")
+    func readableTrashIsKnown() throws {
+        try withScratch { root in
+            let proposal = CleanupProposal(findings: try fixture(root))
+            #expect(proposal.bucket(.trash) != nil)
+            #expect(!proposal.trashIsUnreadable)
         }
     }
 

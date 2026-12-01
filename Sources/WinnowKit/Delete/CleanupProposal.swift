@@ -51,6 +51,11 @@ public struct CleanupProposal: Sendable {
     /// for the whole.
     public let undecidedBytes: Int64
 
+    /// The Trash was there but could not be read. Distinct from no Trash
+    /// bucket at all: a missing Trash folder has no bucket either, and asking
+    /// for access would not fix that.
+    public let trashIsUnreadable: Bool
+
     private let findings: [Finding]
 
     public init(findings: [Finding]) {
@@ -78,6 +83,10 @@ public struct CleanupProposal: Sendable {
             Bucket(group: .rebuilds, findings: rebuilds),
         ]
         self.buckets = all.filter { !$0.findings.isEmpty }
+        self.trashIsUnreadable = findings.contains { finding in
+            finding.target.key == Catalog.trashKey
+                && finding.gaps.contains { $0.reason == .permissionDenied }
+        }
 
         let grouped = Set(all.flatMap { $0.findings.map(\.target.key) })
         self.optional = findings

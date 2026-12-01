@@ -91,6 +91,17 @@ final class CleanupModel {
         return false
     }
 
+    /// Something is being moved or deleted right now. Quitting in the middle
+    /// would leave entries detached but not removed.
+    var isRunning: Bool {
+        if case .running = phase { return true }
+        return false
+    }
+
+    /// Called once when the current run ends, however it ends. The app
+    /// delegate uses it to finish a quit it held back.
+    var whenRunEnds: (@MainActor () -> Void)?
+
     var isBusy: Bool {
         switch phase {
         case .preparing, .running: return true
@@ -232,6 +243,9 @@ final class CleanupModel {
             case .failed(let message):
                 self.phase = .failed(message)
             }
+            let ended = self.whenRunEnds
+            self.whenRunEnds = nil
+            ended?()
         }
     }
 

@@ -103,7 +103,7 @@ struct CleanupSheet: View {
 
             // Without the Trash row there is no way to free the space from
             // here, and the reason is not something to leave under "More…".
-            if proposal.bucket(.trash) == nil {
+            if proposal.trashIsUnreadable {
                 HStack(spacing: 10) {
                     Image(systemName: "lock")
                         .foregroundStyle(.secondary)
@@ -112,7 +112,7 @@ struct CleanupSheet: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    Button("Grant Access…", action: openFullDiskAccessSettings)
+                    Button("Grant Access…", action: SystemSettings.openFullDiskAccess)
                         .controlSize(.small)
                 }
             }
@@ -305,11 +305,6 @@ struct CleanupSheet: View {
 
     private func abbreviated(_ path: String) -> String {
         (path as NSString).abbreviatingWithTildeInPath
-    }
-
-    private func openFullDiskAccessSettings() {
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
-        NSWorkspace.shared.open(url)
     }
 
     private func openTrash() {

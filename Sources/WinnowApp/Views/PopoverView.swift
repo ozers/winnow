@@ -65,7 +65,11 @@ struct PopoverView: View {
                         .fixedSize()
                         .layoutPriority(1)
                     }
-                    ShareBar(fraction: Double(space.used) / Double(max(space.total, 1)), tint: tint)
+                    // Filled by what the figure beside it leaves out, so the
+                    // empty part of the bar and the free figure are the same
+                    // amount. Purgeable space counts as used, as it does in
+                    // the figure.
+                    ShareBar(fraction: 1 - Double(space.strictlyFree) / Double(max(space.total, 1)), tint: tint)
                 }
             } else if let failure = monitor.failure {
                 Label(failure, systemImage: "exclamationmark.triangle")
@@ -95,15 +99,19 @@ struct PopoverView: View {
                 let buckets = proposal.buckets.filter { $0.bytes > 0 }
                 VStack(alignment: .leading, spacing: 12) {
                     if buckets.isEmpty {
+                        // "All clean" only when that is known. An unread Trash
+                        // is an unknown, not a zero.
+                        let known = !proposal.trashIsUnreadable
                         HStack(spacing: 10) {
-                            Image(systemName: "sparkles")
+                            Image(systemName: known ? "sparkles" : "checkmark.circle")
                                 .font(.title2)
-                                .foregroundStyle(.green)
+                                .foregroundStyle(known ? .green : .secondary)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("All clean").font(.headline)
-                                Text("Nothing here comes back for free right now.")
+                                Text(known ? "All clean" : "Caches are clean").font(.headline)
+                                Text(emptyCaption(for: proposal))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     } else {
@@ -137,15 +145,17 @@ struct PopoverView: View {
                             text: "\(ByteFormat.string(proposal.undecidedBytes)) more if you choose",
                             action: state.reviewCleanup
                         )
+                        // Same review as Clean Up, so the same guard.
+                        .disabled(survey.isScanning || !state.cleanup.isIdle)
                     }
                     // Without this the clean-up can only move things to the
                     // Trash, and nothing on the panel would say why the free
                     // figure never moves.
-                    if proposal.bucket(.trash) == nil {
+                    if proposal.trashIsUnreadable {
                         PanelLink(
                             symbol: "lock",
                             text: "Allow access to empty the Trash",
-                            action: openFullDiskAccessSettings
+                            action: SystemSettings.openFullDiskAccess
                         )
                     }
                 }
@@ -177,13 +187,20 @@ struct PopoverView: View {
             }
             RoundButton(symbol: "power", help: "Quit Winnow") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
+                // The delegate would hold the quit anyway; this says so first.
+                .disabled(state.cleanup.isRunning)
         }
         .padding(.horizontal, 2)
     }
 
-    private func openFullDiskAccessSettings() {
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
-        NSWorkspace.shared.open(url)
+    private func emptyCaption(for proposal: CleanupProposal) -> String {
+        if proposal.trashIsUnreadable {
+            return "The Trash couldn't be read, so what it holds isn't known."
+        }
+        if proposal.undecidedBytes >= SurveyModel.noiseThreshold {
+            return "What's left is yours to decide."
+        }
+        return "Nothing here comes back for free right now."
     }
 }
 
@@ -208,7 +225,7 @@ private struct GroupBar: View {
         VStack(spacing: 8) {
             GeometryReader { geometry in
                 let widths = Breakdown.widths(for: buckets.map(\.bytes), in: geometry.size.width)
-                HStack(spacing: 2) {
+                HStack(spacing: Breakdown.gap) {
                     ForEach(Array(buckets.enumerated()), id: \.element.id) { index, bucket in
                         Rectangle()
                             .fill(bucket.group.tint)
