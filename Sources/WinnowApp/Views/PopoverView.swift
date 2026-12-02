@@ -15,6 +15,11 @@ struct PopoverView: View {
     private var survey: SurveyModel { state.survey }
     private var monitor: SpaceMonitor { state.monitor }
 
+    /// The panel's own window, so it can be put away when an action takes the
+    /// user somewhere else.
+    @State private var panelWindow: NSWindow?
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
         GlassGroup(spacing: 10) {
             VStack(spacing: 10) {
@@ -25,6 +30,7 @@ struct PopoverView: View {
             .padding(12)
         }
         .frame(width: 330)
+        .background(WindowReader(window: $panelWindow))
         // Its own backdrop rather than the menu bar window's bare glass.
         // Bare, whatever page was behind the panel showed through the text;
         // and the cards need something behind them to be glass over.
@@ -128,7 +134,7 @@ struct PopoverView: View {
                         GroupBar(buckets: buckets)
 
                         // Opens the review. Nothing is touched by this click.
-                        Button(action: state.reviewCleanup) {
+                        Button(action: leaving(state.reviewCleanup)) {
                             Label("Clean Up…", systemImage: "sparkles")
                                 .fontWeight(.medium)
                                 .frame(maxWidth: .infinity)
@@ -143,7 +149,7 @@ struct PopoverView: View {
                         PanelLink(
                             symbol: "hand.tap",
                             text: "\(ByteFormat.string(proposal.undecidedBytes)) more if you choose",
-                            action: state.reviewCleanup
+                            action: leaving(state.reviewCleanup)
                         )
                         // Same review as Clean Up, so the same guard.
                         .disabled(survey.isScanning || !state.cleanup.isIdle)
@@ -155,7 +161,7 @@ struct PopoverView: View {
                         PanelLink(
                             symbol: "lock",
                             text: "Allow access to empty the Trash",
-                            action: SystemSettings.openFullDiskAccess
+                            action: leaving(SystemSettings.openFullDiskAccess)
                         )
                     }
                 }
@@ -167,7 +173,7 @@ struct PopoverView: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Button(action: { state.openWindow() }) {
+            Button(action: leaving { state.openWindow() }) {
                 Label("Open Winnow", systemImage: "macwindow")
                     .font(.callout)
             }
@@ -191,6 +197,19 @@ struct PopoverView: View {
                 .disabled(state.cleanup.isRunning)
         }
         .padding(.horizontal, 2)
+    }
+
+    /// Wraps an action that opens something else — the window, the review,
+    /// System Settings — so the panel closes first. Left open, it sits over
+    /// the window it just opened.
+    private func leaving(_ action: @escaping () -> Void) -> () -> Void {
+        {
+            dismiss()
+            // `dismiss` is not documented to reach a menu bar extra's
+            // window; closing it directly is what certainly does.
+            panelWindow?.close()
+            action()
+        }
     }
 
     private func emptyCaption(for proposal: CleanupProposal) -> String {
@@ -302,5 +321,22 @@ private struct RoundButton: View {
         .glassControl()
         .help(help)
         .accessibilityLabel(help)
+    }
+}
+
+/// Hands back the window a view is in.
+private struct WindowReader: NSViewRepresentable {
+    @Binding var window: NSWindow?
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { window = view.window }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        if window !== view.window {
+            DispatchQueue.main.async { window = view.window }
+        }
     }
 }
