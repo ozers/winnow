@@ -98,13 +98,21 @@ public enum Leftovers {
             candidate = String(candidate.dropLast(suffix.count))
         }
         if naming == .appGroup {
-            let parts = candidate.split(separator: ".", maxSplits: 1).map(String.init)
-            guard parts.count == 2 else { return nil }
-            if parts[0] == "group" || isTeamID(parts[0]) {
-                candidate = parts[1]
-            } else {
-                return nil
+            // `TEAMID.group.com.vendor.x`, `TEAMID.groups.com.vendor.x`,
+            // `group.com.vendor.x`, `TEAMID.com.vendor.x`: a team prefix, a
+            // group prefix, or both, in that order. Everything else in Group
+            // Containers is left alone.
+            var stripped = false
+            let first = candidate.split(separator: ".", maxSplits: 1).map(String.init)
+            if first.count == 2, isTeamID(first[0]) {
+                candidate = first[1]
+                stripped = true
             }
+            for prefix in ["group.", "groups."] where candidate.hasPrefix(prefix) {
+                candidate = String(candidate.dropFirst(prefix.count))
+                stripped = true
+            }
+            guard stripped else { return nil }
         }
         return isBundleID(candidate) ? candidate : nil
     }
@@ -149,8 +157,15 @@ public enum Leftovers {
         return last == "cli" || last.hasSuffix("-cli")
     }
 
+    /// Identifiers Apple owns without `com.apple.` in them. Shortcuts keeps
+    /// its library under the name of Workflow, the app Apple bought.
+    static let appleOwnedPrefixes = ["com.apple.", "is.workflow."]
+
+    /// Anything of Apple's, wherever the prefix sits in the name: a group
+    /// container can carry it after one of its own.
     static func isApple(_ bundleID: String) -> Bool {
-        bundleID.lowercased().hasPrefix("com.apple.")
+        let id = bundleID.lowercased()
+        return appleOwnedPrefixes.contains { id.hasPrefix($0) || id.contains("." + $0) }
     }
 
     /// `com.figma.Desktop` → "Figma Desktop". There is no record of the app's
@@ -293,7 +308,12 @@ public struct LeftoverScanner: Sendable {
                 guard let modified = Self.lastModified(path),
                       now.timeIntervalSince(modified) >= Leftovers.quietPeriod else { continue }
 
-                let confidence: Leftovers.Confidence = vendorInstalled ? .possible : .likely
+                // An app group's name is chosen freely and need not match any
+                // app's identifier (Shortcuts' is `group.is.workflow.*`), so a
+                // group is never more than possible: it is shown, never
+                // swept up in bulk.
+                let confidence: Leftovers.Confidence =
+                    vendorInstalled || root.naming == .appGroup ? .possible : .likely
                 if var existing = byID[id] {
                     existing.paths.append(path)
                     existing.lastModified = max(existing.lastModified, modified)

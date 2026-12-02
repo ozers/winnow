@@ -62,6 +62,11 @@ import Testing
         #expect(Leftovers.bundleID(fromEntry: "group.com.vendor.shared", naming: .appGroup) == "com.vendor.shared")
         #expect(Leftovers.bundleID(fromEntry: "ABCDE12345.com.vendor.shared", naming: .appGroup) == "com.vendor.shared")
         #expect(Leftovers.bundleID(fromEntry: "com.vendor.shared", naming: .appGroup) == nil)
+        // Team and group prefixes together, as macOS writes them.
+        #expect(Leftovers.bundleID(fromEntry: "243LU875E5.groups.com.apple.podcasts", naming: .appGroup) == "com.apple.podcasts")
+        #expect(Leftovers.bundleID(fromEntry: "EQHXZ8M8AV.group.com.google.drivefs", naming: .appGroup) == "com.google.drivefs")
+        #expect(Leftovers.bundleID(fromEntry: "com.apple.Home.group", naming: .appGroup) == nil)
+        #expect(Leftovers.isApple("group.com.apple.CoreSpeech"))
     }
 
     @Test("a title is made from the identifier")
@@ -143,6 +148,21 @@ import Testing
             try makeEntry(root + "/group.com.gone.shared")
             let found = scanner(root, installed: ["com.vendor.app"], naming: .appGroup).scan().leftovers
             #expect(found.map(\.bundleID) == ["com.gone.shared"])
+            // A group's name proves nothing about which app made it.
+            #expect(found.first?.confidence == .possible)
+        }
+    }
+
+    @Test("Apple's and installed apps' groups are skipped, prefixes and all")
+    func realGroupNames() throws {
+        try withScratch { root in
+            try makeEntry(root + "/243LU875E5.groups.com.apple.podcasts")
+            try makeEntry(root + "/EQHXZ8M8AV.group.com.google.drivefs")
+            try makeEntry(root + "/group.com.apple.CoreSpeech")
+            // Shortcuts' library, under the name of the app Apple bought.
+            try makeEntry(root + "/group.is.workflow.my.app")
+            let found = scanner(root, installed: ["com.google.drivefs"], naming: .appGroup).scan().leftovers
+            #expect(found.isEmpty, "found \(found.map(\.bundleID))")
         }
     }
 

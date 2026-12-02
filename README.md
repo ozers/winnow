@@ -189,7 +189,9 @@ A folder counts as a leftover only when every one of these is true:
 
 It's **likely** a leftover when nothing by the same maker is installed, and
 only **possible** when something is, because makers share folders between
-their apps. In the app, the likely ones form a *Removed apps' leftovers*
+their apps. A shared `Group Containers` folder is never more than possible:
+its name is chosen freely and needn't match any app (Shortcuts keeps its
+library in `group.is.workflow.*`). In the app, the likely ones form a *Removed apps' leftovers*
 switch in Clean Up, off by default. Possible ones appear one by one under
 *Only if you say so*. Everything goes to the Trash.
 
