@@ -66,7 +66,7 @@ struct OverviewPane: View {
                         Label("\(survey.unreadableLocations.count) locations could not be read", systemImage: "lock")
                             .lineLimit(1)
                         Spacer(minLength: 8)
-                        Button("Grant Access…", action: SystemSettings.openFullDiskAccess)
+                        Button("Grant Access…", action: AppState.shared.requestFullDiskAccess)
                             .secondaryActionStyle()
                     }
                 }

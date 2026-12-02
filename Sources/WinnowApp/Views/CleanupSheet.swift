@@ -112,7 +112,7 @@ struct CleanupSheet: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    Button("Grant Access…", action: SystemSettings.openFullDiskAccess)
+                    Button("Grant Access…", action: AppState.shared.requestFullDiskAccess)
                         .controlSize(.small)
                 }
             }

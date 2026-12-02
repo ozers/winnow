@@ -161,7 +161,7 @@ struct PopoverView: View {
                         PanelLink(
                             symbol: "lock",
                             text: "Allow access to empty the Trash",
-                            action: leaving(SystemSettings.openFullDiskAccess)
+                            action: leaving(state.requestFullDiskAccess)
                         )
                     }
                 }

@@ -43,6 +43,38 @@ final class AppState {
         self.cleanup = cleanup
     }
 
+    private var accessWatch: Task<Void, Never>?
+
+    /// Sends the user to Full Disk Access, and notices the grant by itself.
+    ///
+    /// macOS answers the switch with "Quit & Reopen", and that does not
+    /// always manage to reopen a menu bar app, which leaves the user
+    /// restarting it by hand. Access usually reaches the running process
+    /// anyway, so rather than depend on the restart Winnow keeps trying the
+    /// one place it could not read, and re-measures the moment it can.
+    func requestFullDiskAccess() {
+        SystemSettings.openFullDiskAccess()
+        accessWatch?.cancel()
+        accessWatch = Task { [weak self] in
+            // Five minutes: long enough to find the switch and answer the
+            // prompt that follows it, short enough not to poll forever.
+            for _ in 0..<150 {
+                try? await Task.sleep(for: .seconds(2))
+                if Task.isCancelled { return }
+                if SystemSettings.canReadTrash {
+                    self?.fullDiskAccessArrived()
+                    return
+                }
+            }
+        }
+    }
+
+    private func fullDiskAccessArrived() {
+        survey.refresh()
+        // An open review was built without the Trash; build it again.
+        if case .reviewing = cleanup.phase { cleanup.review() }
+    }
+
     func openWindow(showing pane: Pane? = nil) {
         if let pane { navigation.selection = pane }
         mainWindow.show()

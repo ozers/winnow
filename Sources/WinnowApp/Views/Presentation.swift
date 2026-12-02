@@ -264,4 +264,10 @@ enum SystemSettings {
         let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
         NSWorkspace.shared.open(url)
     }
+
+    /// Whether this process can list the Trash: the one place in the
+    /// catalog that needs Full Disk Access and always exists.
+    static var canReadTrash: Bool {
+        (try? FileManager.default.contentsOfDirectory(atPath: NSHomeDirectory() + "/.Trash")) != nil
+    }
 }
