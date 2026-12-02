@@ -14,7 +14,9 @@ for a change is a bit higher than usual.
    ever removed.
 3. **The safety floor only grows.** Paths in `ProtectedPaths` (Documents,
    Photos, Keychains, `.ssh`, …) are never reachable, and a test makes sure of
-   that. Don't relax it.
+   that. Don't relax it. The one exception, leftover folders directly inside
+   `~/Library/Application Support`, is narrow, re-checked at removal, and tested
+   in `LeftoverTests`.
 4. **Tools with their own bookkeeping get advice, not deletion.** Docker,
    `simctl`, `go`, `pub`: report the command, don't delete their folders.
 

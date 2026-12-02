@@ -26,6 +26,11 @@ struct MainWindowView: View {
                         ForEach(survey.lasting) { SidebarRow(finding: $0) }
                     }
                 }
+                if !survey.leftovers.isEmpty {
+                    Section("Left by removed apps") {
+                        ForEach(survey.leftovers) { SidebarRow(finding: $0) }
+                    }
+                }
                 if !survey.returning.isEmpty {
                     Section("Refills within minutes") {
                         ForEach(survey.returning) { SidebarRow(finding: $0) }
@@ -105,9 +110,11 @@ struct MainWindowView: View {
     /// is not part of would be a made-up number.
     private func share(of finding: Finding) -> Double? {
         let total = survey.reclaimableTotal
-        guard total > 0, !finding.isAdviceOnly, finding.target.refill.isWorthCounting,
+        // Leftovers are not part of that total, so they have no share of it.
+        guard total > 0, !finding.isAdviceOnly, !finding.target.isLeftover,
+              finding.target.refill.isWorthCounting,
               finding.total.reclaimable > 0 else { return nil }
-        return Double(finding.total.reclaimable) / Double(total)
+        return min(1, Double(finding.total.reclaimable) / Double(total))
     }
 
     private var subtitle: String {

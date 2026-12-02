@@ -30,7 +30,7 @@ enum AppSnapshots {
 
         // Real findings, so the snapshot shows the titles and sizes a user
         // would actually see rather than invented ones.
-        let findings = TargetSurvey().run()
+        let findings = TargetSurvey().run(targets: Leftovers.fullCatalog())
         let readings = RefillReading.all(in: findings, ledger: RefillLedger.load())
 
         func state(cleanup: CleanupModel = CleanupModel()) -> AppState {
@@ -131,6 +131,9 @@ enum AppSnapshots {
         }
         if let advice = survey.advisory.first {
             panes.append(("window-advice", .finding(advice.target.key)))
+        }
+        if let leftover = survey.leftovers.first {
+            panes.append(("window-leftover", .finding(leftover.target.key)))
         }
         for (name, pane) in panes {
             for scheme in [ColorScheme.light, .dark] {

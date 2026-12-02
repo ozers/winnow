@@ -11,3 +11,4 @@ First public version.
 - Detail window, with every measured item and what removing it means
 - Refill ledger: measures what comes back after a clean-up, on your own Mac
 - `winnow doctor`: read-only checks of Spotlight indexing and low free space
+- Leftovers from removed apps: found by bundle identifier, checked against installed apps, Launch Services and `PATH`; `winnow leftovers` and a Clean Up switch that is off by default

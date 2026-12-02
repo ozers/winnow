@@ -130,6 +130,16 @@ struct FindingDetailPane: View {
         if let reading {
             fields.append(Field(label: "Measured on this Mac", value: reading.observation.summary))
         }
+        if case .leftover(_, let confidence, let modified) = target.origin {
+            let age = modified.formatted(.relative(presentation: .named))
+            fields.append(Field(label: "Last written", value: "\(age). Nothing has touched it since."))
+            fields.append(Field(
+                label: "How sure",
+                value: confidence == .likely
+                    ? "No app by this maker is installed."
+                    : "Another app by this maker is installed, or it belongs to a command-line tool."
+            ))
+        }
         if let note = finding.discrepancyNote {
             fields.append(Field(label: "About this figure", value: note))
         }
@@ -166,7 +176,7 @@ struct FindingDetailPane: View {
             if let shareOfTotal {
                 VStack(alignment: .leading, spacing: 4) {
                     ShareBar(fraction: shareOfTotal, tint: target.tier.tint)
-                    Text("\(Int((shareOfTotal * 100).rounded()))% of what can be freed")
+                    Text("\(shareOfTotal.formatted(.percent.precision(.fractionLength(0)))) of what can be freed")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

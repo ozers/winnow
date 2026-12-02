@@ -74,6 +74,7 @@ extension Target {
         case "huggingface", "ollama": return "brain"
         case "trash": return "trash"
         case "saved-state": return "macwindow"
+        case "leftover": return "app.dashed"
         case "user": return key.hasSuffix("logs") ? "doc.text" : "archivebox"
         default: return "folder"
         }
@@ -171,6 +172,7 @@ extension CleanupProposal.Group {
         case .trash: return "Empty the Trash"
         case .caches: return "Caches"
         case .rebuilds: return "Build caches"
+        case .leftovers: return "Removed apps' leftovers"
         }
     }
 
@@ -179,6 +181,7 @@ extension CleanupProposal.Group {
         case .trash: return "trash"
         case .caches: return "arrow.triangle.2.circlepath"
         case .rebuilds: return "shippingbox"
+        case .leftovers: return "app.dashed"
         }
     }
 
@@ -187,6 +190,7 @@ extension CleanupProposal.Group {
         case .trash: return .red
         case .caches: return .green
         case .rebuilds: return .blue
+        case .leftovers: return .purple
         }
     }
 
@@ -199,6 +203,9 @@ extension CleanupProposal.Group {
             return "For good. This is what frees the space."
         case .caches, .rebuilds:
             return bucket.findings.map(\.target.title).joined(separator: ", ")
+        case .leftovers:
+            let count = bucket.findings.count
+            return "\(count) app\(count == 1 ? "" : "s") no longer installed. Their data does not come back."
         }
     }
 }

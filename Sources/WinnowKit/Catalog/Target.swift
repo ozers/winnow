@@ -138,6 +138,20 @@ public struct Target: Sendable, Identifiable {
     /// cleanup button.
     public var cleanupCommand: String?
 
+    /// Where the target came from. Catalog targets are written by hand;
+    /// leftovers are found on this Mac (see ``Leftovers``).
+    public var origin: Origin
+
+    public enum Origin: Sendable, Equatable {
+        case catalog
+        case leftover(bundleID: String, confidence: Leftovers.Confidence, lastModified: Date)
+    }
+
+    public var isLeftover: Bool {
+        if case .leftover = origin { return true }
+        return false
+    }
+
     public init(
         key: String,
         title: String,
@@ -148,7 +162,8 @@ public struct Target: Sendable, Identifiable {
         regeneration: Regeneration,
         consequence: String,
         preservesContainer: Bool = true,
-        cleanupCommand: String? = nil
+        cleanupCommand: String? = nil,
+        origin: Origin = .catalog
     ) {
         self.key = key
         self.title = title
@@ -160,5 +175,6 @@ public struct Target: Sendable, Identifiable {
         self.consequence = consequence
         self.preservesContainer = preservesContainer
         self.cleanupCommand = cleanupCommand
+        self.origin = origin
     }
 }

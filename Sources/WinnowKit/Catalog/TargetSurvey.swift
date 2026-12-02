@@ -83,7 +83,7 @@ public struct TargetSurvey: Sendable {
                 // Belt and braces: a catalog entry is not permitted to point at
                 // something the floor protects, and we check here rather than
                 // trusting the table to stay correct.
-                if ProtectedPaths.isDeletionBlocked(path) && !Self.isCacheException(path) {
+                if ProtectedPaths.isDeletionBlocked(path) && !CatalogAccess.isPermittedException(path) {
                     gaps.append(Gap(path: path, reason: .excluded("protected path")))
                     continue
                 }

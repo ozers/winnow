@@ -51,6 +51,9 @@ honest one.
 - 🛡️ **Is careful about deleting.** It removes only what you approved, checks
   each path's identity before acting on it, and never touches a set of
   protected folders.
+- 🧳 **Finds what removed apps left behind.** Dragging an app to the Trash
+  leaves its data in `~/Library`. Winnow finds it by bundle identifier and
+  checks that nothing still uses it before offering it.
 - 🔍 **Checks Spotlight and low space.** `winnow doctor` finds a broken
   Spotlight index and a disk too full for macOS to work, and tells you how to
   fix them.
@@ -116,6 +119,7 @@ Trash is part of the click, because that part can't be undone.
 ```bash
 winnow space      # free space, in the three senses macOS means it
 winnow targets    # measure known developer caches and build products
+winnow leftovers  # what removed apps left in ~/Library
 winnow scan PATH  # total any directory tree
 winnow clean      # preview a clean-up; --apply carries it out
 winnow doctor     # check Spotlight and low free space; changes nothing
@@ -153,6 +157,53 @@ winnow clean --apply --permanent # carry it out, deleted outright
 
 No flag cleans everything. Anything only you can judge has to be named with
 `--only`.
+
+## Leftovers from removed apps
+
+Dragging an app to the Trash removes the app, not what it saved: its sandbox
+container, its Application Support folder, its web storage. These can be the
+largest things in `~/Library` that nothing will ever read again.
+
+```bash
+winnow leftovers --explain
+```
+
+```
+ 136,8 MB  [possible] com.operasoftware.OperaAir  last changed 3 months ago
+   1,3 MB  [likely]   com.sunstory.openusage  last changed 5 months ago
+    74 KB  [likely]   dev.kiro.desktop  last changed 8 months ago
+```
+
+A folder counts as a leftover only when every one of these is true:
+
+- **Its name is a bundle identifier** (`com.vendor.app`), so there is
+  something exact to look up. A folder just called `Slack` could belong to
+  anything, so Winnow doesn't guess.
+- **No app with that identifier is installed**, and none it belongs to
+  (`com.vendor.app.helper`). Winnow checks the app folders and asks Launch
+  Services, which also knows about apps on other disks.
+- **It isn't a command-line tool that's still on your `PATH`.** CLIs name
+  their folders like apps do; `com.vercel.cli` holds the Vercel CLI's login.
+- **It isn't Apple's.**
+- **Nothing has written to it in two weeks.**
+
+It's **likely** a leftover when nothing by the same maker is installed, and
+only **possible** when something is, because makers share folders between
+their apps. In the app, the likely ones form a *Removed apps' leftovers*
+switch in Clean Up, off by default. Possible ones appear one by one under
+*Only if you say so*. Everything goes to the Trash.
+
+Where Winnow looks: `Application Support`, `Containers`, `Group Containers`,
+`HTTPStorages` and `WebKit` under `~/Library`. Caches, logs and saved window
+state are already covered by their own catalog targets. Preferences are left
+alone, because a plist frees almost nothing. Containers can only be read with
+Full Disk Access; without it Winnow skips them and says so.
+
+`~/Library/Application Support` is otherwise one of the never-deleted
+folders. The exception is a single level deep: a folder directly inside it,
+named after an identifier that passes all the checks above. The engine checks
+again at the moment of removal, so reinstalling the app in between blocks the
+removal.
 
 ## How the numbers work
 
@@ -259,6 +310,7 @@ Sources/
     Model/          byte totals that carry their own uncertainty
     Catalog/        what's cleanable, what it costs, how it comes back
     Delete/         plans, digests, detach-then-delete
+    Leftovers/      finding what removed apps left behind
     Safety/         the never-deleted folders
     Doctor/         read-only Spotlight and free-space checks
   WinnowCLI/        the `winnow` command

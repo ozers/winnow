@@ -183,7 +183,7 @@ extension DeletionPlan {
 enum CatalogAccess {
 
     static func isPermittedException(_ path: String) -> Bool {
-        TargetSurvey.isCacheException(path)
+        TargetSurvey.isCacheException(path) || Leftovers.isRemovableInProtectedFolder(path)
     }
 
     /// Names directly inside `container` that belong to some other target:

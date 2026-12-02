@@ -118,7 +118,7 @@ final class CleanupModel {
         guard !isBusy else { return }
         phase = .preparing
         Task {
-            let findings = await Task.detached { TargetSurvey().run() }.value
+            let findings = await Task.detached { TargetSurvey().run(targets: Leftovers.fullCatalog()) }.value
             let proposal = CleanupProposal(findings: findings)
             self.enabled = CleanupProposal.defaultGroups
             self.named = []
@@ -209,7 +209,9 @@ final class CleanupModel {
             let outcome = await Task.detached { () -> Outcome in
                 do {
                     var result = CleanupResult()
-                    let engine = DeletionEngine()
+                    // Leftovers are found, not written down, so the engine's
+                    // allowlist is found again too, from the disk as it is now.
+                    let engine = DeletionEngine(catalog: Leftovers.fullCatalog())
                     // Caches first, so that when the Trash is emptied after
                     // them the space they held is freed in the same run.
                     if !plans.toTrash.isEmpty {

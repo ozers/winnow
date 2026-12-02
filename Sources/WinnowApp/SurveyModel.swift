@@ -32,7 +32,16 @@ final class SurveyModel {
     /// Every measured item that stays freed, largest first, small ones
     /// included. The popover shows three of these; the window shows them all.
     var lasting: [Finding] {
-        findings.filter { !$0.isAdviceOnly && $0.target.refill.isWorthCounting && $0.total.reclaimable > 0 }
+        findings.filter {
+            !$0.isAdviceOnly && !$0.target.isLeftover && $0.target.refill.isWorthCounting && $0.total.reclaimable > 0
+        }
+    }
+
+    /// What apps that are no longer installed left behind, largest first.
+    /// Kept out of the catalog's lists and totals: these are found, not
+    /// written down, and nothing in them is ever cleaned by default.
+    var leftovers: [Finding] {
+        findings.filter { $0.target.isLeftover && $0.total.reclaimable > 0 }
     }
 
     /// Measured items that refill within minutes. Listed, never counted.
@@ -59,13 +68,14 @@ final class SurveyModel {
 
     /// Items Winnow could delete, largest first.
     var cleanable: [Finding] {
-        findings.filter { !$0.isAdviceOnly && $0.total.reclaimable >= Self.noiseThreshold }
+        findings.filter { !$0.isAdviceOnly && !$0.target.isLeftover && $0.total.reclaimable >= Self.noiseThreshold }
     }
 
     /// Measured, real, and too small to be worth a row.
     var hiddenSmallItems: (count: Int, bytes: Int64) {
         let small = findings.filter {
             !$0.isAdviceOnly
+                && !$0.target.isLeftover
                 && $0.target.refill.isWorthCounting
                 && $0.total.reclaimable > 0
                 && $0.total.reclaimable < Self.noiseThreshold
@@ -75,7 +85,7 @@ final class SurveyModel {
 
     /// The lasting/returning split, computed by WinnowKit so the popover and
     /// the terminal can never disagree about the same disk.
-    var totals: SurveyTotals { SurveyTotals(findings) }
+    var totals: SurveyTotals { SurveyTotals(findings.filter { !$0.target.isLeftover }) }
 
     /// Items whose own tool has to do the removing.
     var advisory: [Finding] {
@@ -127,7 +137,7 @@ final class SurveyModel {
         let survey = TargetSurvey()
         let work = Task.detached(priority: .utility) { () -> ([Finding], [RefillReading]) in
             defer { continuation.finish() }
-            let findings = survey.run { target in continuation.yield(target.title) }
+            let findings = survey.run(targets: Leftovers.fullCatalog()) { target in continuation.yield(target.title) }
             // Read alongside the survey, not from the popover: the comparison
             // has to use the scan that just ran, and reading a file is not
             // something a view body should do.

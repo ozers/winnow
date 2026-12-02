@@ -102,7 +102,11 @@ struct PopoverView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 let proposal = survey.proposal
-                let buckets = proposal.buckets.filter { $0.bytes > 0 }
+                // What Clean Up does by default; the rest is behind "more if
+                // you choose", so the bar adds up to the figure above it.
+                let buckets = proposal.buckets.filter {
+                    $0.bytes > 0 && CleanupProposal.defaultGroups.contains($0.group)
+                }
                 VStack(alignment: .leading, spacing: 12) {
                     if buckets.isEmpty {
                         // "All clean" only when that is known. An unread Trash

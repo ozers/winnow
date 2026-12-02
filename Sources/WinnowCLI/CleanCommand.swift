@@ -44,7 +44,10 @@ struct Clean: ParsableCommand {
         let selection = resolveSelection()
 
         FileHandle.standardError.write(Data("measuring…\n".utf8))
-        let findings = TargetSurvey().run()
+        // Leftovers are part of the catalog here so `--only leftover.…`
+        // reaches them. No bulk selection admits them.
+        let catalog = WinnowKit.Leftovers.fullCatalog()
+        let findings = TargetSurvey().run(targets: catalog)
         let plan = DeletionPlan.build(from: findings, selecting: selection, mode: mode)
 
         guard !plan.isEmpty else {
@@ -63,11 +66,17 @@ struct Clean: ParsableCommand {
         guard apply else {
             print("")
             print(Format.styled("This was a preview. Nothing was touched.", Format.bold))
-            print("To carry it out:  winnow clean --apply\(permanent ? " --permanent" : "")")
+            // The same selection, or the hint would carry out something else.
+            var command = "winnow clean"
+            if let only { command += " --only \(only)" }
+            if includeRebuilds { command += " --include-rebuilds" }
+            command += " --apply"
+            if permanent { command += " --permanent" }
+            print("To carry it out:  \(command)")
             return
         }
 
-        let report = try DeletionEngine().execute(
+        let report = try DeletionEngine(catalog: WinnowKit.Leftovers.fullCatalog()).execute(
             plan: plan,
             approving: plan.digest,
             dryRun: false

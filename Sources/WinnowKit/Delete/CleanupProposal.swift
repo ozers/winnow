@@ -19,6 +19,11 @@ public struct CleanupProposal: Sendable {
         /// Caches that come back at the cost of a download or a rebuild. The
         /// cost is time on the next build, never data.
         case rebuilds
+        /// Folders left by apps that are no longer installed. Off unless
+        /// switched on: what is in them does not come back. Only leftovers
+        /// nothing by the same maker could still be using are grouped; the
+        /// rest are offered one by one.
+        case leftovers
     }
 
     public struct Bucket: Sendable, Identifiable {
@@ -77,10 +82,16 @@ public struct CleanupProposal: Sendable {
             return !finding.gaps.contains { $0.reason == .permissionDenied && paths.contains($0.path) }
         }
 
+        let leftovers = findings.filter { finding in
+            guard case .leftover(_, let confidence, _) = finding.target.origin else { return false }
+            return confidence == .likely && finding.total.reclaimable > 0
+        }
+
         let all = [
             Bucket(group: .trash, findings: trash),
             Bucket(group: .caches, findings: caches),
             Bucket(group: .rebuilds, findings: rebuilds),
+            Bucket(group: .leftovers, findings: leftovers),
         ]
         self.buckets = all.filter { !$0.findings.isEmpty }
         self.trashIsUnreadable = findings.contains { finding in
@@ -100,7 +111,10 @@ public struct CleanupProposal: Sendable {
                     && !grouped.contains(finding.target.key)
             }
             .sorted { $0.total.reclaimable > $1.total.reclaimable }
+        // Everything off by default: the items offered one by one, and the
+        // leftovers group.
         self.undecidedBytes = optional.reduce(0) { $0 + $1.total.reclaimable }
+            + leftovers.reduce(0) { $0 + $1.total.reclaimable }
     }
 
     /// Nothing to clean: no group holds anything. An empty Trash on its own
@@ -165,6 +179,12 @@ public struct CleanupProposal: Sendable {
             toTrash = DeletionPlan.build(from: findings, selecting: .selfRebuilding, mode: .trash)
         case (false, false):
             toTrash = DeletionPlan(removals: [])
+        }
+
+        if groups.contains(.leftovers), let leftovers = bucket(.leftovers) {
+            let keys = Set(leftovers.findings.map(\.target.key))
+            let extra = DeletionPlan.build(from: findings, selecting: .keys(keys), mode: .trash)
+            toTrash = DeletionPlan(removals: toTrash.removals + extra.removals)
         }
 
         let named = keys.intersection(optional.map(\.target.key))
