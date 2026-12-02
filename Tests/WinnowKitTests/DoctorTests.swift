@@ -23,9 +23,9 @@ private let recordedMdutil = """
 \tIndexing disabled.
 /System/Volumes/Preboot:
 \tIndexing enabled.
-/Volumes/KIOXIA:
+/Volumes/External:
 \tIndexing enabled.
-/Volumes/SweepBar:
+/Volumes/Installer:
 \tIndexing disabled.
 
 """
@@ -36,7 +36,7 @@ private let recordedMdutil = """
     func parsesRecordedOutput() {
         let statuses = MdutilParser.parse(recordedMdutil)
         #expect(statuses.map(\.path) == [
-            "/", "/System/Volumes/Data", "/System/Volumes/Preboot", "/Volumes/KIOXIA", "/Volumes/SweepBar",
+            "/", "/System/Volumes/Data", "/System/Volumes/Preboot", "/Volumes/External", "/Volumes/Installer",
         ])
         #expect(statuses[0].state == .readOnly)
         #expect(statuses[1].state == .disabled)
@@ -143,7 +143,7 @@ private let recordedMdutil = """
 
     @Test("paths with spaces are quoted in the commands handed to the user")
     func quoting() {
-        #expect(SpotlightDoctor.shellQuoted("/Volumes/KIOXIA") == "/Volumes/KIOXIA")
+        #expect(SpotlightDoctor.shellQuoted("/Volumes/External") == "/Volumes/External")
         #expect(SpotlightDoctor.shellQuoted("/Volumes/My Disk") == "'/Volumes/My Disk'")
         #expect(SpotlightDoctor.shellQuoted("/Volumes/Bob's") == #"'/Volumes/Bob'\''s'"#)
     }

@@ -1,0 +1,13 @@
+# Changelog
+
+## Unreleased: 0.1.0
+
+First public version.
+
+- Scan engine that measures reclaimable bytes (`ATTR_CMNEXT_PRIVATESIZE`), not `du`-style sizes
+- Catalog of developer caches and build products, each with how it comes back
+- `winnow` CLI: `space`, `targets`, `scan`, `clean`, `doctor`
+- Menu bar app: free space at a glance, plus Clean Up (caches go to the Trash, then the Trash is emptied)
+- Detail window, with every measured item and what removing it means
+- Refill ledger: measures what comes back after a clean-up, on your own Mac
+- `winnow doctor`: read-only checks of Spotlight indexing and low free space
