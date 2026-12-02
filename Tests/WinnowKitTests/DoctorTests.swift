@@ -158,6 +158,8 @@ private let recordedMdutil = """
         for target in Catalog.targets {
             for pattern in target.paths {
                 let root = ProtectedPaths.expand(pattern)
+                // Unresolvable on this Mac (no Flutter SDK): reaches nothing.
+                guard !root.isEmpty else { continue }
                 for index in indexes {
                     // Neither the index itself nor anything that contains it.
                     let reaches = index == root || index.hasPrefix(root + "/") || root.hasPrefix(index + "/")

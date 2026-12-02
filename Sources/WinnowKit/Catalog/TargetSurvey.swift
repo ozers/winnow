@@ -156,6 +156,9 @@ public struct TargetSurvey: Sendable {
     /// getting clever with a pattern.
     static func expand(_ pattern: String) -> [String] {
         let full = ProtectedPaths.expand(pattern)
+        // An unresolvable pattern ($FLUTTER_ROOT with no Flutter installed)
+        // names nothing, not the empty path.
+        guard !full.isEmpty else { return [] }
         let components = full.split(separator: "/", omittingEmptySubsequences: false)
         let starCount = components.filter { $0 == "*" }.count
         guard starCount > 0 else { return [full] }
