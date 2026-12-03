@@ -206,7 +206,7 @@ extension CleanupProposal.Group {
     func caption(for bucket: CleanupProposal.Bucket) -> String {
         switch self {
         case .trash:
-            return "For good. This is what frees the space."
+            return "Can't be undone"
         case .caches, .rebuilds:
             // One short line: past two names it would be cut off mid-word,
             // so the biggest is named and the rest counted.
@@ -216,8 +216,9 @@ extension CleanupProposal.Group {
             guard titles.count > 2 else { return titles.joined(separator: ", ") }
             return "\(titles[0]) and \(titles.count - 1) more"
         case .leftovers:
-            let count = bucket.findings.count
-            return "\(count) app\(count == 1 ? "" : "s") no longer installed. Their data does not come back."
+            // The one thing to know before switching it on; which apps is
+            // in the window's list.
+            return "Data lost"
         }
     }
 }

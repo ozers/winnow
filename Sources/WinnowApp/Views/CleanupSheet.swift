@@ -58,6 +58,7 @@ struct CleanupSheet: View {
         let offered = proposal.optional
             .filter { $0.total.reclaimable >= SurveyModel.noiseThreshold }
             .prefix(5)
+            .map { $0 }
         let emptiesTrash = enabled.contains(.trash) && proposal.bucket(.trash) != nil
 
         return VStack(alignment: .leading, spacing: 16) {
@@ -73,13 +74,14 @@ struct CleanupSheet: View {
                     .foregroundStyle(.secondary)
             }
 
-            VStack(spacing: 8) {
+            RowGroup {
                 ForEach(proposal.buckets) { bucket in
                     GroupRow(
                         bucket: bucket,
                         isOn: enabled.contains(bucket.group),
                         toggle: { cleanup.toggle(bucket.group) }
                     )
+                    if bucket.id != proposal.buckets.last?.id { Divider().padding(.leading, 30) }
                 }
             }
 
@@ -87,16 +89,20 @@ struct CleanupSheet: View {
             // switch, each starts off, and each says what goes the moment it
             // is switched on.
             if !offered.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("Only if you say so")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    ForEach(Array(offered)) { finding in
-                        ItemRow(
-                            finding: finding,
-                            isOn: named.contains(finding.target.key),
-                            toggle: { cleanup.toggleItem(finding.target.key) }
-                        )
+                        .help("These hold data that does not come back. They are never switched on for you.")
+                    RowGroup {
+                        ForEach(offered) { finding in
+                            ItemRow(
+                                finding: finding,
+                                isOn: named.contains(finding.target.key),
+                                toggle: { cleanup.toggleItem(finding.target.key) }
+                            )
+                            if finding.id != offered.last?.id { Divider().padding(.leading, 30) }
+                        }
                     }
                 }
             }
@@ -107,7 +113,7 @@ struct CleanupSheet: View {
                 HStack(spacing: 10) {
                     Image(systemName: "lock")
                         .foregroundStyle(.secondary)
-                    Text("Winnow can't read the Trash, so it can't empty it.")
+                    Text("Can't read the Trash, so can't empty it.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -118,12 +124,7 @@ struct CleanupSheet: View {
             }
 
             if showsMore {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Caches go to the Trash, so they can be put back until it is emptied. Emptying the Trash cannot be undone.")
-                    if proposal.undecidedBytes > 0 {
-                        Text("The items under “Only if you say so” hold data that does not come back. They are never switched on for you.")
-                    }
-                }
+                Text("Everything goes to the Trash first and can be put back until it is emptied. Emptying it can't be undone.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -327,17 +328,22 @@ private struct GroupRow: View {
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: 12) {
-                IconTile(symbol: bucket.group.symbol, tint: isOn ? bucket.group.tint : .gray, size: 36)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(bucket.group.title)
-                        .fontWeight(.medium)
-                    Text(bucket.group.caption(for: bucket))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
+            HStack(spacing: 10) {
+                // The same dot as the panel's bar, so a colour means one thing.
+                Circle()
+                    .fill(isOn ? bucket.group.tint : Color.gray.opacity(0.5))
+                    .frame(width: 9, height: 9)
+                    .frame(width: 14)
+                Text(bucket.group.title)
+                    .fontWeight(.medium)
+                    // The name stays whole; the caption gives way.
+                    .lineLimit(1)
+                    .fixedSize()
+                Text(bucket.group.caption(for: bucket))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                 Spacer(minLength: 8)
                 // An empty Trash has no figure of its own: the switch is
                 // there for what this clean-up is about to put in it.
@@ -348,8 +354,8 @@ private struct GroupRow: View {
                 }
                 SwitchGlyph(isOn: isOn)
             }
-            .padding(10)
-            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -370,8 +376,11 @@ private struct ItemRow: View {
     var body: some View {
         Button(action: toggle) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) {
-                    IconTile(symbol: finding.target.symbol, tint: isOn ? .orange : .gray, size: 36)
+                HStack(spacing: 10) {
+                    Image(systemName: finding.target.symbol)
+                        .font(.callout)
+                        .foregroundStyle(isOn ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        .frame(width: 14)
                     Text(finding.target.title)
                         .fontWeight(.medium)
                         .lineLimit(1)
@@ -386,15 +395,27 @@ private struct ItemRow: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 24)
                 }
             }
-            .padding(10)
-            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
         .accessibilityLabel("\(finding.target.title), \(ByteFormat.string(finding.total.reclaimable)), \(isOn ? "on" : "off")")
+    }
+}
+
+/// Rows sharing one rounded background, divided by hairlines: a list, not a
+/// stack of cards.
+private struct RowGroup<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
     }
 }
 
