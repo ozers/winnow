@@ -30,7 +30,7 @@ enum AppSnapshots {
 
         // Real findings, so the snapshot shows the titles and sizes a user
         // would actually see rather than invented ones.
-        let findings = TargetSurvey().run(targets: Leftovers.fullCatalog())
+        let findings = TargetSurvey().run(targets: Catalog.onThisMac())
         let readings = RefillReading.all(in: findings, ledger: RefillLedger.load())
 
         func state(cleanup: CleanupModel = CleanupModel()) -> AppState {

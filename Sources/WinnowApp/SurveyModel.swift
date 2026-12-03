@@ -135,9 +135,12 @@ final class SurveyModel {
         // reaching into @MainActor state from a background thread.
         let (progress, continuation) = AsyncStream<String>.makeStream(of: String.self)
         let survey = TargetSurvey()
-        let work = Task.detached(priority: .utility) { () -> ([Finding], [RefillReading]) in
+        // User-initiated, not utility: someone is watching the window fill
+        // in, and macOS throttles a utility task's disk reads hard enough on a
+        // busy disk that a 15-second scan took over a minute.
+        let work = Task.detached(priority: .userInitiated) { () -> ([Finding], [RefillReading]) in
             defer { continuation.finish() }
-            let findings = survey.run(targets: Leftovers.fullCatalog()) { target in continuation.yield(target.title) }
+            let findings = survey.run(targets: Catalog.onThisMac()) { target in continuation.yield(target.title) }
             // Read alongside the survey, not from the popover: the comparison
             // has to use the scan that just ran, and reading a file is not
             // something a view body should do.

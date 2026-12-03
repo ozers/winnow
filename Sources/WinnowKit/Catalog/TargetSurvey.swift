@@ -145,6 +145,10 @@ public struct TargetSurvey: Sendable {
         "~/Library/Application Support/Code/Cache",
         "~/Library/Application Support/Code/CachedData",
         "~/Library/Application Support/Code/CachedExtensionVSIXs",
+        "~/Library/Application Support/Code/Code Cache",
+        "~/Library/Application Support/Code/GPUCache",
+        "~/Library/Application Support/Adobe/Common/Media Cache Files",
+        "~/Library/Application Support/Adobe/Common/Media Cache",
     ]
 
     static func isCacheException(_ path: String) -> Bool {

@@ -51,6 +51,9 @@ honest one.
 - 🛡️ **Is careful about deleting.** It removes only what you approved, checks
   each path's identity before acting on it, and never touches a set of
   protected folders.
+- 🧩 **Finds app caches nobody lists.** Slack, Notion, Linear, Discord, VS
+  Code and every other app built on Chromium keep hundreds of megabytes of
+  cache next to your sign-in and settings. Winnow tells the two apart.
 - 🧳 **Finds what removed apps left behind.** Dragging an app to the Trash
   leaves its data in `~/Library`. Winnow finds it by bundle identifier and
   checks that nothing still uses it before offering it.
@@ -207,6 +210,37 @@ named after an identifier that passes all the checks above. The engine checks
 again at the moment of removal, so reinstalling the app in between blocks the
 removal.
 
+## App caches
+
+Electron apps (and anything else built on Chromium) keep their web cache,
+compiled scripts and GPU cache in `~/Library/Application Support/<App>`. That
+folder also holds the app's sign-in, settings and offline data, so it is one of
+the never-deleted folders. Winnow lets a cache in it through only when all of
+these hold:
+
+- **It is one of Chromium's cache folders:** `Cache`, `Code Cache` or
+  `GPUCache`, directly in the app's folder or in one of its `Partitions`.
+- **It looks like Chromium made it.** The profile around it holds Chromium's
+  `Preferences` file, and the cache has Chromium's layout inside (`Cache_Data`,
+  `js`, `data_0`). A folder that is only *called* `Cache` isn't enough.
+- **No link anywhere on the way**, and nothing that belongs to Apple.
+
+What Chromium keeps *for* the app (`IndexedDB`, `Local Storage`, a service
+worker's `CacheStorage`) is never included. That's what the app saved, not
+what it can download again. Shader caches are left out too: each is a fixed
+561 KB that Chromium writes back at launch.
+
+Each app gets its own row, such as *Slack caches*. They're cleaned with the
+other caches. An app that is open keeps its open files until it quits, so
+part of its space comes back only then. The engine checks the rule again at
+the moment of removal.
+
+With Full Disk Access, Winnow also measures the `Library/Caches` folder inside
+each sandboxed app's container. Without it, macOS would ask about every
+container, so Winnow doesn't look.
+
+The catalog also names the Adobe media cache and Unity's package cache.
+
 ## How the numbers work
 
 Winnow measures and keeps three sizes for every file:
@@ -312,6 +346,7 @@ Sources/
     Model/          byte totals that carry their own uncertainty
     Catalog/        what's cleanable, what it costs, how it comes back
     Delete/         plans, digests, detach-then-delete
+    AppCaches/      Chromium and sandboxed app caches found on this Mac
     Leftovers/      finding what removed apps left behind
     Safety/         the never-deleted folders
     Doctor/         read-only Spotlight and free-space checks

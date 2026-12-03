@@ -75,6 +75,10 @@ extension Target {
         case "trash": return "trash"
         case "saved-state": return "macwindow"
         case "leftover": return "app.dashed"
+        case "appcache": return "macwindow"
+        case "sandbox": return "lock.rectangle.stack"
+        case "adobe": return "film"
+        case "unity": return "cube"
         case "user": return key.hasSuffix("logs") ? "doc.text" : "archivebox"
         default: return "folder"
         }
@@ -202,7 +206,13 @@ extension CleanupProposal.Group {
         case .trash:
             return "For good. This is what frees the space."
         case .caches, .rebuilds:
-            return bucket.findings.map(\.target.title).joined(separator: ", ")
+            // One short line: past two names it would be cut off mid-word,
+            // so the biggest is named and the rest counted.
+            let titles = bucket.findings
+                .sorted { $0.total.reclaimable > $1.total.reclaimable }
+                .map(\.target.title)
+            guard titles.count > 2 else { return titles.joined(separator: ", ") }
+            return "\(titles[0]) and \(titles.count - 1) more"
         case .leftovers:
             let count = bucket.findings.count
             return "\(count) app\(count == 1 ? "" : "s") no longer installed. Their data does not come back."

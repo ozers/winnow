@@ -46,7 +46,7 @@ struct Clean: ParsableCommand {
         FileHandle.standardError.write(Data("measuring…\n".utf8))
         // Leftovers are part of the catalog here so `--only leftover.…`
         // reaches them. No bulk selection admits them.
-        let catalog = WinnowKit.Leftovers.fullCatalog()
+        let catalog = Catalog.onThisMac()
         let findings = TargetSurvey().run(targets: catalog)
         let plan = DeletionPlan.build(from: findings, selecting: selection, mode: mode)
 
@@ -76,7 +76,7 @@ struct Clean: ParsableCommand {
             return
         }
 
-        let report = try DeletionEngine(catalog: WinnowKit.Leftovers.fullCatalog()).execute(
+        let report = try DeletionEngine(catalog: Catalog.onThisMac()).execute(
             plan: plan,
             approving: plan.digest,
             dryRun: false
@@ -110,7 +110,7 @@ struct Clean: ParsableCommand {
     private func printKeys() {
         print("")
         for tier in Tier.allCases {
-            let targets = Catalog.targets.filter { $0.tier == tier }
+            let targets = Catalog.onThisMac().filter { $0.tier == tier && !$0.isLeftover }
             guard !targets.isEmpty else { continue }
             print(Format.styled(tier.label, Format.bold))
             for target in targets {

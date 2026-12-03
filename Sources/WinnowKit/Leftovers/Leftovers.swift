@@ -196,12 +196,6 @@ public enum Leftovers {
         .scan()
     }
 
-    /// The catalog with this Mac's leftovers added: what a survey measures
-    /// and, built again at the moment of removal, what the engine allows.
-    public static func fullCatalog() -> [Target] {
-        Catalog.targets + currentTargets()
-    }
-
     /// The one exception to the floor's `~/Library/Application Support`: a
     /// folder directly inside it, named after a bundle identifier that is not
     /// Apple's, not installed, and quiet. Decided again from the disk at every

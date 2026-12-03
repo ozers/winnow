@@ -144,6 +144,9 @@ import Testing
         path.contains("/Application Support/Code/Cache")
             || path.contains("/Application Support/Code/CachedData")
             || path.contains("/Application Support/Code/CachedExtensionVSIXs")
+            || path.contains("/Application Support/Code/Code Cache")
+            || path.contains("/Application Support/Code/GPUCache")
+            || path.contains("/Application Support/Adobe/Common/Media Cache")
     }
 
     @Test("glob expansion refuses more than one wildcard")

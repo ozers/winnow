@@ -10,7 +10,7 @@ public enum Catalog {
 
     public static let targets: [Target] = xcode + simulators + flutterDart + javascript
         + python + rustGo + jvmAndroid + containers + packageManagers + aiTools
-        + browsers + system
+        + creativeTools + browsers + system
 
     // MARK: - Xcode
 
@@ -428,6 +428,8 @@ public enum Catalog {
                 "~/Library/Application Support/Code/Cache",
                 "~/Library/Application Support/Code/CachedData",
                 "~/Library/Application Support/Code/CachedExtensionVSIXs",
+                "~/Library/Application Support/Code/Code Cache",
+                "~/Library/Application Support/Code/GPUCache",
             ],
             tier: .regenerating,
             refill: .asYouWork,
@@ -453,6 +455,34 @@ public enum Catalog {
             refill: .staysGone,
             regeneration: .command("ollama pull <model>"),
             consequence: "Local models stop working until pulled again, at several gigabytes each. Listed, never auto-selected."
+        ),
+    ]
+
+    // MARK: - Creative tools
+
+    static let creativeTools: [Target] = [
+        Target(
+            key: "adobe.media-cache",
+            title: "Adobe media cache",
+            producer: "Premiere Pro, After Effects, Audition, Media Encoder",
+            paths: [
+                "~/Library/Application Support/Adobe/Common/Media Cache Files",
+                "~/Library/Application Support/Adobe/Common/Media Cache",
+            ],
+            tier: .rebuildCost,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "rebuilt when a project that uses the media is opened"),
+            consequence: "Opening a project is slow once while audio is conformed and waveforms are drawn again. Projects and the media they use are not touched."
+        ),
+        Target(
+            key: "unity.packages",
+            title: "Unity package cache",
+            producer: "Unity Package Manager",
+            paths: ["~/Library/Unity/cache"],
+            tier: .rebuildCost,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "re-downloaded when a project that needs them is opened"),
+            consequence: "The next project you open downloads its packages again. Asset Store downloads are kept elsewhere and are not touched."
         ),
     ]
 
