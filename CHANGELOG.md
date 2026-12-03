@@ -18,4 +18,5 @@ First public version.
 - Leftovers from removed apps: found by bundle identifier, checked against installed apps, Launch Services and `PATH`; `winnow leftovers` and a Clean Up switch that is off by default
 - Leftovers also found by folder name for Electron apps: only a folder holding a Chromium profile, only when no installed app's name, executable or identifier matches, and only ever as possible
 - Launch agents in `~/Library/LaunchAgents` whose program is gone are listed with the leftovers; system ones in `/Library` appear in `winnow doctor` with the command to remove them
+- The window lists leftovers over 10 MB and folds the rest into one row with their count and total, one click to show; launch agents always show
 - `winnow doctor` flags project files in the home folder (`package.json`, `node_modules`, lockfiles, virtual environments, `Podfile`) and explains npm's walk-up

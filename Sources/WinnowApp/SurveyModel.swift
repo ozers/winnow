@@ -40,8 +40,28 @@ final class SurveyModel {
     /// What apps that are no longer installed left behind, largest first.
     /// Kept out of the catalog's lists and totals: these are found, not
     /// written down, and nothing in them is ever cleaned by default.
+    ///
+    /// Only the ones worth a row: a container a removed app left with 16 KB
+    /// in it is real, and not worth the read. The rest are in
+    /// ``smallLeftovers``, counted and one click away, never dropped.
     var leftovers: [Finding] {
+        allLeftovers.filter(Self.isWorthARow)
+    }
+
+    /// Leftovers too small to list by default.
+    var smallLeftovers: [Finding] {
+        allLeftovers.filter { !Self.isWorthARow($0) }
+    }
+
+    private var allLeftovers: [Finding] {
         findings.filter { $0.target.isLeftover && $0.total.reclaimable > 0 }
+    }
+
+    /// Big enough, or not about space at all: a launch agent is a kilobyte
+    /// and is listed for what it keeps trying to run.
+    private static func isWorthARow(_ finding: Finding) -> Bool {
+        if case .leftover(_, _, _, .launchAgent) = finding.target.origin { return true }
+        return finding.total.reclaimable >= noiseThreshold
     }
 
     /// Measured items that refill within minutes. Listed, never counted.

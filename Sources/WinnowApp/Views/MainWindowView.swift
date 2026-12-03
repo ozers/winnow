@@ -13,6 +13,8 @@ struct MainWindowView: View {
     private var survey: SurveyModel { state.survey }
     private var cleanup: CleanupModel { state.cleanup }
 
+    @State private var showsSmallLeftovers = false
+
     var body: some View {
         @Bindable var navigation = state.navigation
 
@@ -28,9 +30,15 @@ struct MainWindowView: View {
                         ForEach(survey.lasting) { SidebarRow(finding: $0) }
                     }
                 }
-                if !survey.leftovers.isEmpty {
+                if !survey.leftovers.isEmpty || !survey.smallLeftovers.isEmpty {
                     Section("Left by removed apps") {
                         ForEach(survey.leftovers) { SidebarRow(finding: $0) }
+                        if showsSmallLeftovers {
+                            ForEach(survey.smallLeftovers) { SidebarRow(finding: $0) }
+                        }
+                        if !survey.smallLeftovers.isEmpty {
+                            SmallItemsToggle(items: survey.smallLeftovers, isShowing: $showsSmallLeftovers)
+                        }
                     }
                 }
                 if !survey.returning.isEmpty {
@@ -136,6 +144,38 @@ struct MainWindowView: View {
             // be dismissed out from under one.
             set: { if !$0 { cleanup.cancel() } }
         )
+    }
+}
+
+/// The row that stands for the leftovers too small to list: how many, how
+/// much, and a click to show them. Counted, so nothing is silently left out.
+private struct SmallItemsToggle: View {
+    let items: [Finding]
+    @Binding var isShowing: Bool
+
+    private var bytes: Int64 { items.reduce(0) { $0 + $1.total.reclaimable } }
+
+    var body: some View {
+        Button {
+            isShowing.toggle()
+        } label: {
+            HStack(spacing: 6) {
+                Label(
+                    isShowing ? "Hide the small ones" : "\(items.count) under \(ByteFormat.string(SurveyModel.noiseThreshold))",
+                    systemImage: isShowing ? "chevron.up" : "ellipsis"
+                )
+                .lineLimit(1)
+                Spacer(minLength: 6)
+                if !isShowing {
+                    Text(ByteFormat.string(bytes))
+                        .monospacedDigit()
+                }
+            }
+            .foregroundStyle(.secondary)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(isShowing ? "Hide leftovers under \(ByteFormat.string(SurveyModel.noiseThreshold))" : "Show \(items.count) leftovers under \(ByteFormat.string(SurveyModel.noiseThreshold)), \(ByteFormat.string(bytes)) together")
     }
 }
 
