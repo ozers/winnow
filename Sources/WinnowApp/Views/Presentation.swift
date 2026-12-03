@@ -76,6 +76,7 @@ extension Target {
         case "saved-state": return "macwindow"
         case "leftover": return "app.dashed"
         case "appcache": return "macwindow"
+        case "backup": return "iphone"
         case "sandbox": return "lock.rectangle.stack"
         case "adobe": return "film"
         case "unity": return "cube"

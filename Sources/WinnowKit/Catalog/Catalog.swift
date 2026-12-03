@@ -6,6 +6,11 @@ import Foundation
 /// plus a short list of system caches that are safe by construction. Documents,
 /// photos, mail and iCloud content are not in here and will not be, because a
 /// tool that offers to delete those has to be trusted rather than understood.
+///
+/// The one kind of personal data Winnow does list is a device backup (see
+/// ``DeviceBackups``): a forgotten copy of a phone is often the largest thing
+/// in `~/Library`. It is shown with what it holds, never selected in bulk,
+/// and removed only by name.
 public enum Catalog {
 
     public static let targets: [Target] = xcode + simulators + flutterDart + javascript

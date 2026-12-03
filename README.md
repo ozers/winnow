@@ -241,6 +241,24 @@ container, so Winnow doesn't look.
 
 The catalog also names the Adobe media cache and Unity's package cache.
 
+## iPhone and iPad backups
+
+Finder keeps one backup per device in
+`~/Library/Application Support/MobileSync/Backup` and never removes it. It's
+often the largest thing in `~/Library`. A backup can also be the only copy of
+what was on a phone, so Winnow treats it differently from a cache:
+
+- **One item per device**, named from the backup's own `Info.plist`, with the
+  date it was made and, for an encrypted backup, the fact that it holds saved
+  passwords and Health data.
+- **Never in a bulk clean-up.** It's listed under *Only if you say so* and
+  removed only when you name it, and then it goes to the Trash.
+- **Only a folder laid out like a backup** (`Info.plist` plus a manifest),
+  one level deep, with no link on the way. If you moved your backups to an
+  external disk with a link, Winnow doesn't follow it.
+- **Full Disk Access is required to see them.** Without it, the folder can't
+  be read and nothing is listed.
+
 ## How the numbers work
 
 Winnow measures and keeps three sizes for every file:
@@ -347,6 +365,7 @@ Sources/
     Catalog/        what's cleanable, what it costs, how it comes back
     Delete/         plans, digests, detach-then-delete
     AppCaches/      Chromium and sandboxed app caches found on this Mac
+    Backups/        iPhone and iPad backups
     Leftovers/      finding what removed apps left behind
     Safety/         the never-deleted folders
     Doctor/         read-only Spotlight and free-space checks

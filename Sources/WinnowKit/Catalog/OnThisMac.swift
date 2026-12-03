@@ -2,7 +2,8 @@ import Foundation
 
 extension Catalog {
     /// The catalog with what was found on this Mac added: app caches (see
-    /// ``AppCaches``) and removed apps' leftovers (see ``Leftovers``). What a
+    /// ``AppCaches``), device backups (see ``DeviceBackups``) and removed
+    /// apps' leftovers (see ``Leftovers``). What a
     /// survey measures and, built again at the moment of removal, what the
     /// engine allows.
     ///
@@ -14,6 +15,6 @@ extension Catalog {
             excludingPaths: CatalogAccess.permittedPaths(in: targets),
             excludingTrees: Set(leftovers.flatMap(\.paths))
         )
-        return targets + caches + leftovers
+        return targets + caches + DeviceBackups.currentTargets() + leftovers
     }
 }

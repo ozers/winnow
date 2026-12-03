@@ -186,6 +186,7 @@ enum CatalogAccess {
         TargetSurvey.isCacheException(path)
             || Leftovers.isRemovableInProtectedFolder(path)
             || AppCaches.isRemovableInProtectedFolder(path)
+            || DeviceBackups.isRemovableInProtectedFolder(path)
     }
 
     /// Names directly inside `container` that belong to some other target:
