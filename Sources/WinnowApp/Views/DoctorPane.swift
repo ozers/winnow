@@ -2,9 +2,12 @@ import AppKit
 import SwiftUI
 import WinnowKit
 
-/// `winnow doctor` in the window: what a clean-up can't fix. Winnow reads and
-/// explains; anything that would change the system is a command to copy,
-/// never a button that runs it.
+/// `winnow doctor` in the window: what a clean-up can't fix.
+///
+/// Built to be glanced at. Every check is one line: a mark, what is wrong in
+/// a few words, and the thing it is about. Problems come first; the reasons
+/// and the commands to fix them are folded under each, opened only by
+/// someone who wants them. Winnow never runs those commands.
 struct DoctorPane: View {
     let state: AppState
 
@@ -25,15 +28,26 @@ struct DoctorPane: View {
                 Card {
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
-                        Text("Checking free space, Spotlight, background items and your home folder…")
+                        Text("Checking…")
                             .foregroundStyle(.secondary)
                     }
                 }
             case .done(let report):
-                SpaceSection(report: report.space, failure: report.spaceFailure, lowGB: lowGB)
-                SpotlightSection(report: report.spotlight)
-                BackgroundItemsSection(system: report.systemOrphans, user: report.userOrphans)
-                HomeProjectsSection(groups: report.homeProjects)
+                let checks = Check.all(in: report, lowGB: lowGB)
+                let problems = checks.filter { $0.status.needsALook }
+                let fine = checks.filter { !$0.status.needsALook }
+                if !problems.isEmpty {
+                    CardTitle("Needs a look")
+                    Card {
+                        CardRows(data: problems, id: \.id) { CheckRow(check: $0) }
+                    }
+                }
+                if !fine.isEmpty {
+                    CardTitle("Fine")
+                    Card {
+                        CardRows(data: fine, id: \.id) { CheckRow(check: $0) }
+                    }
+                }
             }
         }
         .task { model.startIfNeeded(lowGB: lowGB) }
@@ -45,9 +59,8 @@ struct DoctorPane: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Checkup")
                     .font(.title2.weight(.semibold))
-                Text("What a clean-up can't fix. Winnow only reads; it shows the commands and never runs them.")
+                Text(summary)
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
             Button("Check Again", systemImage: "arrow.clockwise") {
@@ -56,307 +69,188 @@ struct DoctorPane: View {
             .disabled(model.isChecking)
         }
     }
+
+    private var summary: String {
+        guard case .done(let report) = model.phase else { return "What a clean-up can't fix." }
+        let count = Check.all(in: report, lowGB: lowGB).filter(\.status.needsALook).count
+        switch count {
+        case 0: return "Nothing needs a look."
+        case 1: return "1 thing needs a look. Winnow only reads; fixes are yours to run."
+        default: return "\(count) things need a look. Winnow only reads; fixes are yours to run."
+        }
+    }
 }
 
-// MARK: - Sections
+// MARK: - Checks
 
-private struct SpaceSection: View {
-    let report: SpaceReport?
-    let failure: String?
-    let lowGB: Int
+/// One line of the checkup, and what is folded under it.
+private struct Check: Identifiable {
+    let id: String
+    var status: Status
+    var title: String
+    var subtitle: String?
+    /// The longer story, shown when opened.
+    var explanation: String?
+    var facts: [(value: String, text: String)] = []
+    var items: [(name: String, detail: String, path: String?)] = []
+    var remedies: [Remedy] = []
 
-    var body: some View {
-        CardTitle("Free space")
-        Card {
-            if let report {
-                VStack(alignment: .leading, spacing: 12) {
-                    StatusLine(text: headline(report.level), status: status(report.level))
-                    facts(report)
-                    Text("Low below \(lowGB) GB, critical below \(min(LowSpacePolicy.defaultCriticalGB, lowGB)) GB. Those lines are Winnow's, not Apple's; the low one is the same as the menu bar icon's.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !report.risks.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("What this much free space puts at risk")
-                                .font(.subheadline.weight(.semibold))
-                            ForEach(report.risks, id: \.self) { risk in
-                                Label(risk, systemImage: "exclamationmark.triangle")
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+    var hasDetails: Bool {
+        explanation != nil || !facts.isEmpty || !items.isEmpty || !remedies.isEmpty
+    }
+
+    static func all(in report: DoctorModel.Report, lowGB: Int) -> [Check] {
+        space(report, lowGB: lowGB) + spotlight(report.spotlight)
+            + background(system: report.systemOrphans, user: report.userOrphans)
+            + home(report.homeProjects)
+    }
+
+    // MARK: Free space
+
+    private static func space(_ report: DoctorModel.Report, lowGB: Int) -> [Check] {
+        guard let space = report.space else {
+            return [Check(id: "space", status: .unknown, title: "Couldn't check free space", subtitle: report.spaceFailure)]
+        }
+        let free = ByteFormat.string(space.space.strictlyFree)
+        var facts: [(String, String)] = [(free, "free now")]
+        if space.space.purgeable > 0 {
+            facts.append((ByteFormat.string(space.space.purgeable), "purgeable, when macOS decides"))
+        }
+        facts.append((space.swap.map { ByteFormat.string($0.total) } ?? "Unknown", "swap"))
+        facts.append((space.localSnapshots.map { $0.isEmpty ? "None" : "\($0.count)" } ?? "Unknown", "Time Machine snapshots"))
+        if let updates = space.stagedUpdates {
+            facts.append((ByteFormat.string(updates.bytes) + (updates.isFloor ? "+" : ""), "macOS update downloads"))
+        }
+        // `winnow clean` is this window's Clean Up button.
+        let remedies = space.remedies.filter { !$0.command.hasPrefix("winnow ") }
+
+        switch space.level {
+        case .fine:
+            return [Check(id: "space", status: .good, title: "Free space", subtitle: "\(free) free", facts: facts, remedies: remedies)]
+        case .low, .critical:
+            return [Check(
+                id: "space",
+                status: space.level == .critical ? .bad : .warning,
+                title: space.level == .critical ? "Almost out of space" : "Free space is low",
+                subtitle: "\(free) free, under your \(lowGB) GB line",
+                explanation: space.risks.joined(separator: " "),
+                facts: facts,
+                remedies: remedies
+            )]
+        }
+    }
+
+    // MARK: Spotlight
+
+    private static func spotlight(_ report: SpotlightReport) -> [Check] {
+        if let failure = report.failure {
+            return [Check(id: "spotlight", status: .unknown, title: "Couldn't check Spotlight", explanation: failure)]
+        }
+        return report.volumes.map { volume in
+            let name = volume.holdsHome ? "\(volume.name), your files" : volume.name
+            var check = Check(id: "spotlight:" + volume.path, status: .good, title: "Spotlight", subtitle: name)
+            switch volume.verdict {
+            case .working:
+                check.subtitle = "\(name): works"
+            case .expected:
+                check.subtitle = "\(name): read-only, as designed"
+            case .off where !volume.holdsHome:
+                check.status = .neutral
+                check.subtitle = "\(name): not searched, fine for backups and disk images"
+                check.remedies = volume.remedies
+            case .off:
+                check.status = .bad
+                check.title = "Spotlight is off for your files"
+                check.explanation = volume.explanation
+                check.remedies = volume.remedies
+            case .incomplete:
+                check.status = .bad
+                check.title = "Spotlight can't find your files"
+                check.explanation = volume.explanation
+                check.remedies = volume.remedies
+            case .unknown:
+                check.status = .unknown
+                check.title = "Spotlight: couldn't tell"
+                check.explanation = volume.explanation
+            }
+            return check
+        }
+    }
+
+    // MARK: Background items
+
+    private static func background(system: [LaunchItems.Item], user: [LaunchItems.Item]) -> [Check] {
+        var checks: [Check] = []
+        func items(_ list: [LaunchItems.Item]) -> [(String, String, String?)] {
+            list.map { ($0.label, "starts " + ($0.program as NSString).abbreviatingWithTildeInPath + ", which is gone", nil) }
+        }
+        if !user.isEmpty {
+            checks.append(Check(
+                id: "agents:user",
+                status: .warning,
+                title: "\(user.count) login item\(user.count == 1 ? "" : "s") start\(user.count == 1 ? "s" : "") a missing program",
+                subtitle: user.map(\.label).joined(separator: ", "),
+                explanation: "Each is listed under Left by removed apps, where it can be moved to the Trash.",
+                items: items(user)
+            ))
+        }
+        if !system.isEmpty {
+            checks.append(Check(
+                id: "agents:system",
+                status: .warning,
+                title: "\(system.count) system item\(system.count == 1 ? "" : "s") start\(system.count == 1 ? "s" : "") a missing program",
+                subtitle: system.map(\.label).joined(separator: ", "),
+                explanation: "launchd retries them at every start. They take no space; removing them needs an administrator.",
+                items: items(system),
+                remedies: system.flatMap(LaunchItems.remedies(for:))
+            ))
+        }
+        if checks.isEmpty {
+            checks.append(Check(id: "agents", status: .good, title: "Background items", subtitle: "none start a missing program"))
+        }
+        return checks
+    }
+
+    // MARK: Home folder
+
+    private static func home(_ groups: [HomeProjectDoctor.Group]) -> [Check] {
+        guard !groups.isEmpty else {
+            return [Check(id: "home", status: .good, title: "Home folder", subtitle: "no stray project files")]
+        }
+        return groups.map { group in
+            Check(
+                id: "home:" + group.ecosystem.name,
+                status: .warning,
+                title: "\(group.ecosystem.name) files in your home folder",
+                subtitle: group.ecosystem.summary,
+                explanation: group.ecosystem.hazard,
+                items: group.found.map { found in
+                    var detail: [String] = []
+                    if found.isFolder { detail.append(found.bytes.map(ByteFormat.string) ?? "size unknown") }
+                    if !found.dependencies.isEmpty {
+                        let shown = found.dependencies.prefix(5).joined(separator: ", ")
+                        detail.append("depends on " + shown + (found.dependencies.count > 5 ? " and \(found.dependencies.count - 5) more" : ""))
                     }
-                    // `winnow clean` is this window's Clean Up button.
-                    RemedyList(remedies: report.remedies.filter { !$0.command.hasPrefix("winnow ") })
-                }
-            } else {
-                StatusLine(text: "Could not check: \(failure ?? "the volume did not answer")", status: .unknown)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func facts(_ report: SpaceReport) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            FactLine(value: ByteFormat.string(report.space.strictlyFree), text: "free right now on \(report.space.volumeName)")
-            if report.space.purgeable > 0 {
-                FactLine(value: ByteFormat.string(report.space.purgeable), text: "more is purgeable: macOS releases it when it decides to, not on request")
-            }
-            if let swap = report.swap {
-                FactLine(value: ByteFormat.string(swap.total), text: "swap files on this disk (\(ByteFormat.string(swap.used)) in use)")
-            } else {
-                FactLine(value: "Unknown", text: "swap: vm.swapusage could not be read")
-            }
-            if let snapshots = report.localSnapshots {
-                FactLine(value: snapshots.isEmpty ? "None" : "\(snapshots.count)", text: "local Time Machine snapshot\(snapshots.count == 1 ? "" : "s")")
-            } else {
-                FactLine(value: "Unknown", text: "local Time Machine snapshots: tmutil did not answer")
-            }
-            if let updates = report.stagedUpdates {
-                FactLine(
-                    value: ByteFormat.string(updates.bytes) + (updates.isFloor ? "+" : ""),
-                    text: "macOS update downloads, managed by Software Update" + (updates.isFloor ? " (some unreadable, so at least this)" : "")
-                )
-            } else {
-                FactLine(value: "Unknown", text: "macOS update downloads: \(SpaceDoctor.updatesFolder) could not be read")
-            }
-        }
-    }
-
-    private func headline(_ level: SpaceReport.Level) -> String {
-        switch level {
-        case .fine: return "Fine"
-        case .low: return "Low"
-        case .critical: return "Critical"
-        }
-    }
-
-    private func status(_ level: SpaceReport.Level) -> Status {
-        switch level {
-        case .fine: return .good
-        case .low: return .warning
-        case .critical: return .bad
-        }
-    }
-}
-
-private struct SpotlightSection: View {
-    let report: SpotlightReport
-
-    private var troubled: Bool {
-        report.volumes.contains { $0.verdict == .off || $0.verdict == .incomplete }
-    }
-
-    var body: some View {
-        CardTitle("Spotlight")
-        Card {
-            if let failure = report.failure {
-                StatusLine(text: "Could not check: \(failure)", status: .unknown)
-            } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    CardRows(data: report.volumes, id: \.path) { volume in
-                        VolumeRow(volume: volume)
+                    if let modified = found.modified {
+                        detail.append("changed " + modified.formatted(.relative(presentation: .named)))
                     }
-                    if troubled {
-                        Text("Winnow's clean-ups don't reach the Spotlight index: it lives in .Spotlight-V100 on each volume and in ~/Library/Metadata/CoreSpotlight, outside everything Winnow removes.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
+                    return ("~/" + found.name, detail.joined(separator: " · "), found.path)
+                },
+                remedies: group.remedies
+            )
         }
     }
 }
-
-private struct VolumeRow: View {
-    let volume: SpotlightVolume
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(volume.holdsHome ? "\(volume.name) (your files)" : volume.name)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                StatusLine(text: verdict, status: status)
-                    .fixedSize()
-            }
-            if case .found(let item) = volume.probe {
-                Text("Found \"\(item)\" when asked.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if volume.verdict != .working && volume.verdict != .expected {
-                Text(volume.explanation)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                // A disk image nobody searches is not a problem, so its
-                // command is offered quietly rather than as a fix.
-                RemedyList(remedies: volume.remedies, title: volume.verdict == .off && !volume.holdsHome ? "To index it anyway" : nil)
-            }
-        }
-    }
-
-    private var verdict: String {
-        switch volume.verdict {
-        case .working: return "Working"
-        case .expected: return "Read-only, as designed"
-        case .off: return "Not indexed"
-        case .incomplete: return "Index is missing things"
-        case .unknown: return "Could not tell"
-        }
-    }
-
-    private var status: Status {
-        switch volume.verdict {
-        case .working, .expected: return .good
-        case .off: return volume.holdsHome ? .bad : .neutral
-        case .incomplete: return .bad
-        case .unknown: return .unknown
-        }
-    }
-}
-
-private struct BackgroundItemsSection: View {
-    let system: [LaunchItems.Item]
-    let user: [LaunchItems.Item]
-
-    var body: some View {
-        CardTitle("Background items")
-        Card {
-            if system.isEmpty && user.isEmpty {
-                StatusLine(text: "None start a program that is gone", status: .good)
-            } else {
-                VStack(alignment: .leading, spacing: 14) {
-                    if !user.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            StatusLine(text: "\(user.count) of yours start\(user.count == 1 ? "s" : "") a program that is gone", status: .warning)
-                            ItemList(items: user)
-                            Text("They're listed under Left by removed apps, where each can be moved to the Trash.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    if !system.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            StatusLine(text: "\(system.count) in /Library start\(system.count == 1 ? "s" : "") a program that is gone", status: .warning)
-                            ItemList(items: system)
-                            Text("These belong to the system, so removing them needs an administrator. launchd tries them at every start and logs the failure; they take no real space.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            RemedyList(remedies: system.flatMap(LaunchItems.remedies(for:)))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private struct ItemList: View {
-    let items: [LaunchItems.Item]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(items, id: \.plist) { item in
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text(item.label)
-                        if item.plist.hasPrefix("/Library/") {
-                            Text(item.isDaemon ? "daemon" : "agent")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Text("Starts " + (item.program as NSString).abbreviatingWithTildeInPath)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(item.program)
-                }
-            }
-        }
-    }
-}
-
-private struct HomeProjectsSection: View {
-    let groups: [HomeProjectDoctor.Group]
-
-    var body: some View {
-        CardTitle("Project files in your home folder")
-        Card {
-            if groups.isEmpty {
-                StatusLine(text: "None", status: .good)
-            } else {
-                VStack(alignment: .leading, spacing: 16) {
-                    ForEach(groups, id: \.ecosystem.name) { group in
-                        VStack(alignment: .leading, spacing: 8) {
-                            StatusLine(text: group.ecosystem.name, status: .warning)
-                            ForEach(group.found, id: \.path) { found in
-                                FoundRow(found: found)
-                            }
-                            Text(group.ecosystem.hazard)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            RemedyList(remedies: group.remedies)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private struct FoundRow: View {
-    let found: HomeProjectDoctor.Found
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: found.isFolder ? "folder" : "doc")
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("~/" + found.name + (found.isFolder ? "/" : ""))
-                    .font(.system(.body, design: .monospaced))
-                if !found.dependencies.isEmpty {
-                    let shown = found.dependencies.prefix(8).joined(separator: ", ")
-                    let more = found.dependencies.count > 8 ? " and \(found.dependencies.count - 8) more" : ""
-                    Text("Depends on \(shown)\(more)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: 8)
-            if let modified = found.modified {
-                Text("Changed \(modified.formatted(.relative(presentation: .named)))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if found.isFolder {
-                // Unreadable is unknown, never zero.
-                Text(found.bytes.map(ByteFormat.string) ?? "Size unknown")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            Button {
-                NSWorkspace.shared.selectFile(found.path, inFileViewerRootedAtPath: "")
-            } label: {
-                Label("Show in Finder", systemImage: "arrow.up.forward.app")
-                    .labelStyle(.iconOnly)
-            }
-            .buttonStyle(.borderless)
-            .help("Show in Finder")
-        }
-    }
-}
-
-// MARK: - Pieces
 
 private enum Status {
     case good, warning, bad, neutral, unknown
+
+    var needsALook: Bool {
+        switch self {
+        case .warning, .bad, .unknown: return true
+        case .good, .neutral: return false
+        }
+    }
 
     var symbol: String {
         switch self {
@@ -378,64 +272,161 @@ private enum Status {
     }
 }
 
-private struct StatusLine: View {
-    let text: String
-    let status: Status
+// MARK: - Rows
+
+private struct CheckRow: View {
+    let check: Check
+    @State private var isOpen = false
 
     var body: some View {
-        Label {
-            Text(text).font(.headline)
-        } icon: {
-            Image(systemName: status.symbol).foregroundStyle(status.tint)
-        }
-    }
-}
-
-private struct FactLine: View {
-    let value: String
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(value)
-                .monospacedDigit()
-                .frame(minWidth: 70, alignment: .trailing)
-            Text(text)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
-/// Commands to copy, each with what it does. Winnow never runs them.
-private struct RemedyList: View {
-    let remedies: [Remedy]
-    var title: String?
-
-    var body: some View {
-        if !remedies.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title ?? "Winnow doesn't run these. To do it yourself, in Terminal:")
-                    .font(.subheadline.weight(.semibold))
-                ForEach(remedies, id: \.command) { remedy in
-                    VStack(alignment: .leading, spacing: 3) {
-                        CommandRow(command: remedy.command)
-                        Text(sentence(remedy.why) + (remedy.needsAdmin ? " Asks for an administrator password." : ""))
-                            .font(.caption)
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                guard check.hasDetails else { return }
+                withAnimation(.snappy(duration: 0.2)) { isOpen.toggle() }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: check.status.symbol)
+                        .foregroundStyle(check.status.tint)
+                        .frame(width: 18)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(check.title)
+                            .fontWeight(check.status.needsALook ? .semibold : .regular)
+                        if let subtitle = check.subtitle {
+                            Text(subtitle)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    if check.hasDetails {
+                        Text(isOpen ? "Hide" : (check.remedies.isEmpty ? "Details" : "How to fix"))
+                            .font(.callout)
+                            .foregroundStyle(.tint)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    }
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            // Not disabled when there is nothing to open: a disabled row
+            // reads as greyed out, as if the check had not run.
+
+            if isOpen {
+                CheckDetails(check: check)
+                    .padding(.leading, 28)
+                    .transition(.opacity)
+            }
+        }
+    }
+}
+
+private struct CheckDetails: View {
+    let check: Check
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !check.facts.isEmpty {
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 3) {
+                    ForEach(Array(check.facts.enumerated()), id: \.offset) { _, fact in
+                        GridRow {
+                            Text(fact.value)
+                                .monospacedDigit()
+                                .gridColumnAlignment(.trailing)
+                            Text(fact.text)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .font(.callout)
+            }
+            if !check.items.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(check.items.enumerated()), id: \.offset) { _, item in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.name)
+                                    .font(.system(.callout, design: .monospaced))
+                                if !item.detail.isEmpty {
+                                    Text(item.detail)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                        .help(item.detail)
+                                }
+                            }
+                            if let path = item.path {
+                                Button {
+                                    NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: "")
+                                } label: {
+                                    Label("Show in Finder", systemImage: "arrow.up.forward.app")
+                                        .labelStyle(.iconOnly)
+                                }
+                                .buttonStyle(.borderless)
+                                .help("Show in Finder")
+                            }
+                        }
                     }
                 }
             }
-            .padding(.top, 4)
+            if let explanation = check.explanation, !explanation.isEmpty {
+                Text(explanation)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(check.remedies, id: \.command) { remedy in
+                RemedyRow(remedy: remedy)
+            }
         }
     }
+}
 
-    /// The CLI's reasons are written to follow a command on its line; here
-    /// each stands alone, so it starts and ends like a sentence.
-    private func sentence(_ text: String) -> String {
-        var text = text.prefix(1).uppercased() + text.dropFirst()
-        if let last = text.last, !".!?".contains(last) { text += "." }
-        return text
+/// A command to copy. What it does is a tooltip and a short line, not a
+/// paragraph: the explanation above already said why.
+private struct RemedyRow: View {
+    let remedy: Remedy
+    @State private var didCopy = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "terminal")
+                .foregroundStyle(.secondary)
+            Text(remedy.command)
+                .font(.system(.callout, design: .monospaced))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+                .help(remedy.command + "\n\n" + remedy.why)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if remedy.needsAdmin {
+                Text("admin")
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(.orange.opacity(0.2), in: .capsule)
+                    .help("Asks for an administrator password")
+            }
+            Button(didCopy ? "Copied" : "Copy", systemImage: didCopy ? "checkmark" : "doc.on.doc", action: copy)
+                .controlSize(.small)
+                .accessibilityLabel(didCopy ? "Copied" : "Copy command")
+        }
+        .padding(8)
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
+    }
+
+    private func copy() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(remedy.command, forType: .string)
+        didCopy = true
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            didCopy = false
+        }
     }
 }

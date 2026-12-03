@@ -20,6 +20,9 @@ public struct HomeProjectDoctor: Sendable {
         public var name: String
         public var files: [String]
         public var folders: [String]
+        /// The hazard in a few words, for a line that is glanced at. Written
+        /// as it is shown: `npm` stays lowercase.
+        public var summary: String
         /// What having these in the home folder does, beyond taking space.
         public var hazard: String
     }
@@ -29,18 +32,21 @@ public struct HomeProjectDoctor: Sendable {
             name: "Node.js",
             files: ["package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock"],
             folders: ["node_modules"],
+            summary: "npm can install into your home folder by mistake",
             hazard: "npm takes the nearest folder above with a package.json or node_modules as the project. With one in your home folder, `npm install` in any folder under it that has no package.json of its own installs into ~/node_modules and changes ~/package.json, instead of where you ran it."
         ),
         Ecosystem(
             name: "Python",
             files: ["requirements.txt", "pyproject.toml", "Pipfile", "Pipfile.lock", "poetry.lock", "uv.lock"],
             folders: ["venv", ".venv"],
+            summary: "Tools can take your home folder for a project",
             hazard: "Tools that look upward for a project, such as uv and Poetry, can take your home folder for one, and a virtual environment here is usually one that was meant for a project."
         ),
         Ecosystem(
             name: "CocoaPods",
             files: ["Podfile", "Podfile.lock"],
             folders: ["Pods"],
+            summary: "Probably run in the wrong folder",
             hazard: "Usually `pod init` or `pod install` run before changing into the Xcode project's folder."
         ),
     ]

@@ -137,7 +137,11 @@ public struct SpotlightDoctor: Sendable {
             }
             return SpotlightReport(volumes: [], failure: why)
         }
-        let statuses = MdutilParser.parse(output).filter { Self.isWorthReporting($0.path) }
+        // mdutil can print a volume twice (the data volume, on macOS 26),
+        // and one volume is one row.
+        var seen: Set<String> = []
+        let statuses = MdutilParser.parse(output)
+            .filter { Self.isWorthReporting($0.path) && seen.insert($0.path).inserted }
         if statuses.isEmpty {
             return SpotlightReport(volumes: [], failure: "mdutil answered, but in a form Winnow does not recognise:\n\(output)")
         }
