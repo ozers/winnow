@@ -45,17 +45,13 @@ struct PopoverView: View {
                 let tint: Color = monitor.isLow ? .orange : .accentColor
                 VStack(spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(space.volumeName)
-                                .font(.headline)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Text("\(ByteFormat.string(space.used)) of \(ByteFormat.string(space.total)) used")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        }
+                        Text(space.volumeName)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            // The bar shows how full; the exact figures are
+                            // there for whoever asks.
+                            .help("\(ByteFormat.string(space.used)) of \(ByteFormat.string(space.total)) used")
                         Spacer(minLength: 8)
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(ByteFormat.string(space.strictlyFree))
@@ -218,12 +214,12 @@ struct PopoverView: View {
 
     private func emptyCaption(for proposal: CleanupProposal) -> String {
         if proposal.trashIsUnreadable {
-            return "The Trash couldn't be read, so what it holds isn't known."
+            return "Couldn't read the Trash."
         }
         if proposal.undecidedBytes >= SurveyModel.noiseThreshold {
-            return "What's left is yours to decide."
+            return "The rest is your call."
         }
-        return "Nothing here comes back for free right now."
+        return "Nothing to free right now."
     }
 }
 
@@ -239,8 +235,9 @@ private struct PanelCard<Content: View>: View {
     }
 }
 
-/// What the figure is made of: one bar in the groups' own colours, and a line
-/// for each. The same colours the review sheet uses for the same groups.
+/// What the figure is made of: one bar in the groups' own colours, and their
+/// names under it on one line. Sizes are in the tooltip and in the review.
+/// The same colours the review sheet uses for the same groups.
 private struct GroupBar: View {
     let buckets: [CleanupProposal.Bucket]
 
@@ -260,22 +257,29 @@ private struct GroupBar: View {
             .frame(height: 8)
             .accessibilityHidden(true)
 
-            VStack(spacing: 5) {
+            HStack(spacing: 12) {
                 ForEach(buckets) { bucket in
-                    HStack(spacing: 8) {
+                    HStack(spacing: 5) {
                         Circle()
                             .fill(bucket.group.tint)
-                            .frame(width: 8, height: 8)
-                        Text(bucket.group == .trash ? "Trash" : bucket.group.title)
-                        Spacer(minLength: 8)
-                        Text(ByteFormat.string(bucket.bytes))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .frame(width: 7, height: 7)
+                        Text(name(of: bucket))
                     }
-                    .font(.callout)
+                    .help("\(name(of: bucket)): \(ByteFormat.string(bucket.bytes))")
                 }
+                Spacer(minLength: 0)
             }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(buckets.map { "\(name(of: $0)) \(ByteFormat.string($0.bytes))" }.joined(separator: ", "))
+    }
+
+    private func name(of bucket: CleanupProposal.Bucket) -> String {
+        bucket.group == .trash ? "Trash" : bucket.group.title
     }
 }
 
