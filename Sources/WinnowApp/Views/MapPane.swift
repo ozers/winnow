@@ -19,7 +19,7 @@ struct MapPane: View {
                 Card {
                     // Short on purpose: the button says what happens, and
                     // the one thing to know is that nothing here is deleted.
-                    Label("Lists folders over \(ByteFormat.string(FolderMapper.defaultThreshold)). Only reads; never offers to delete them.", systemImage: "eye")
+                    Label("Folders over \(ByteFormat.string(FolderMapper.defaultThreshold)). Only reads, never deletes.", systemImage: "eye")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -57,7 +57,7 @@ struct MapPane: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Large Folders")
                     .font(.title2.weight(.semibold))
-                Text("What's big in your home folder that Winnow can't explain.")
+                Text("Big folders Winnow can't explain")
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 12)
@@ -79,10 +79,9 @@ struct MapPane: View {
                     Text(ByteFormat.string(map.listed))
                         .font(.system(.title, design: .rounded).weight(.semibold))
                         .monospacedDigit()
-                    Text("in \(map.entries.count) folder\(map.entries.count == 1 ? "" : "s") Winnow can't explain")
+                    Text("in \(map.entries.count) folder\(map.entries.count == 1 ? "" : "s")")
                         .foregroundStyle(.secondary)
                 }
-                ShareBar(fraction: map.total > 0 ? Double(map.listed) / Double(map.total) : 0, tint: .indigo)
                 Text("\(ByteFormat.string(map.explained)) of \(ByteFormat.string(map.total)) is already listed elsewhere · \(Int(map.duration.rounded())) s")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -96,10 +95,10 @@ struct MapPane: View {
                     .foregroundStyle(.secondary)
             }
         } else {
-            CardTitle("Over \(ByteFormat.string(map.threshold))")
+            // The figure above already says how many and over what size.
             Card {
                 CardRows(data: map.entries, id: \.id) { entry in
-                    MapRow(entry: entry, largest: map.entries.first?.bytes ?? 1)
+                    MapRow(entry: entry)
                 }
             }
         }
@@ -125,7 +124,6 @@ struct MapPane: View {
 
 private struct MapRow: View {
     let entry: FolderMap.Entry
-    let largest: Int64
 
     private var name: String {
         let last = (entry.path as NSString).lastPathComponent
@@ -151,36 +149,34 @@ private struct MapRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol)
+        // No bar per row: the sizes are right there, sorted, and a bar under
+        // each one doubled the height of the list.
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .foregroundStyle(.secondary)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(detail)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-                    .frame(width: 18)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(name)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .help((entry.path as NSString).abbreviatingWithTildeInPath)
-                Spacer(minLength: 8)
-                Text(ByteFormat.string(entry.bytes))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-                Button(action: reveal) {
-                    Label("Show in Finder", systemImage: "arrow.up.forward.app")
-                        .labelStyle(.iconOnly)
-                }
-                .buttonStyle(.borderless)
-                .help("Show in Finder")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
-            ShareBar(fraction: Double(entry.bytes) / Double(max(largest, 1)), tint: .indigo.opacity(0.7))
-                .padding(.leading, 28)
+            .help((entry.path as NSString).abbreviatingWithTildeInPath)
+            Spacer(minLength: 8)
+            Text(ByteFormat.string(entry.bytes))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .fixedSize()
+            Button(action: reveal) {
+                Label("Show in Finder", systemImage: "arrow.up.forward.app")
+                    .labelStyle(.iconOnly)
+            }
+            .buttonStyle(.borderless)
+            .help("Show in Finder")
         }
     }
 
