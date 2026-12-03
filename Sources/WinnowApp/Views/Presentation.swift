@@ -119,6 +119,8 @@ struct FactTile: View {
     let value: String
     let symbol: String
     var tint: Color = .secondary
+    /// The sentence behind the value, for whoever hovers.
+    var detail: String?
 
     var body: some View {
         VStack(spacing: 6) {
@@ -135,8 +137,11 @@ struct FactTile: View {
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
+        .contentShape(.rect)
+        .help(detail ?? value)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(caption): \(value)")
+        .accessibilityHint(detail ?? "")
     }
 }
 

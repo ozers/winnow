@@ -35,13 +35,15 @@ struct FindingDetailPane: View {
                         caption: "Recovery",
                         value: target.tier.shortLabel,
                         symbol: target.tier.symbol,
-                        tint: target.tier.tint
+                        tint: target.tier.tint,
+                        detail: target.regeneration.advice
                     )
                     Divider().frame(height: 64)
                     FactTile(
                         caption: "Refills",
                         value: target.refill.shortLabel,
-                        symbol: target.refill.symbol
+                        symbol: target.refill.symbol,
+                        detail: target.refill.detail
                     )
                     Divider().frame(height: 64)
                     FactTile(
@@ -59,6 +61,7 @@ struct FindingDetailPane: View {
                         Text(reading.observation.shortSummary)
                         ShareBar(fraction: reading.observation.fraction, tint: .orange)
                     }
+                    .help(reading.observation.summary)
                 }
             }
 
@@ -72,7 +75,8 @@ struct FindingDetailPane: View {
             }
 
             if !finding.located.isEmpty {
-                CardTitle(finding.located.count == 1 ? "Location" : "Locations")
+                // One folder speaks for itself; a title only for several.
+                if finding.located.count > 1 { CardTitle("Locations") }
                 Card {
                     CardRows(data: finding.located, id: \.path) { entry in
                         LocationRow(
@@ -121,15 +125,13 @@ struct FindingDetailPane: View {
     }
 
     private var fields: [Field] {
-        // "Made by" is not here: it is the line under the title.
+        // Not here, because they are already on the pane: who made it (under
+        // the title), how it comes back and whether it refills (the tiles,
+        // with the full sentence as their tooltip), and what was measured
+        // since the last clean-up (its card's tooltip).
         var fields = [
             Field(label: "If you delete it", value: target.consequence),
-            Field(label: "Getting it back", value: target.regeneration.advice),
-            Field(label: "Coming back on its own", value: target.refill.detail),
         ]
-        if let reading {
-            fields.append(Field(label: "Measured on this Mac", value: reading.observation.summary))
-        }
         if case .leftover(_, let confidence, let modified, let match) = target.origin {
             let age = modified.formatted(.relative(presentation: .named))
             fields.append(Field(label: "Last written", value: "\(age), nothing since."))
