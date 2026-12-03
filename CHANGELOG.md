@@ -23,6 +23,7 @@ First public version.
 - The menu bar panel is quieter: free space and its bar, the clean-up figure with one line naming its parts; used/total and each part's size are tooltips
 - The Clean Up sheet is a compact list: one line per group with a coloured dot and a short note, the items behind *Only if you say so* as plain rows, and it fits the window without scrolling
 - An item's details no longer repeat themselves: how it comes back and whether it refills are the tiles, with the full sentence on hover; More… keeps what deleting it means and, for leftovers, how sure Winnow is
+- The overview is shorter: the breakdown names the three largest items and counts the rest, "Since your last clean-up" is one line per place, and the notes under More… are a sentence each
 - The doctor reports each volume once (`mdutil` lists the data volume twice on macOS 26)
 - A target that is a single file (a launch agent, a `.binarycookies` file) is measured instead of read as zero
 - Checkup pane in the window: `winnow doctor`'s checks (free space, Spotlight, background items, home-folder project files) as one line each, problems first; reasons and the commands to copy fold out, none are run

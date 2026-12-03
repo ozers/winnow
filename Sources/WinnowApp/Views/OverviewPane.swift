@@ -41,18 +41,18 @@ struct OverviewPane: View {
                         Button {
                             state.navigation.selection = .finding(reading.key)
                         } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text(reading.title)
-                                        .lineLimit(1)
-                                    Spacer(minLength: 12)
-                                    Text(reading.observation.shortSummary)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                ShareBar(fraction: reading.observation.fraction, tint: .orange)
+                            // The sentence already says how much came back;
+                            // a bar under each row said it a second time.
+                            HStack {
+                                Text(reading.title)
+                                    .lineLimit(1)
+                                Spacer(minLength: 12)
+                                Text(reading.observation.shortSummary)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
                             }
                             .contentShape(.rect)
+                            .help(reading.observation.summary)
                         }
                         .buttonStyle(.plain)
                         .focusEffectDisabled()
@@ -95,26 +95,26 @@ struct OverviewPane: View {
 
     private var notes: [Note] {
         var notes = [Note(
-            label: "How the figure is measured",
-            value: "As private bytes, so clones and snapshot-held data are already excluded. Treat it as a floor, never a promise."
+            label: "How it is measured",
+            value: "Private bytes: clones and snapshot-held data are left out. A floor, not a promise."
         )]
         let totals = survey.totals
         if totals.returningCount > 0 {
             notes.append(Note(
                 label: "Not counted",
-                value: "\(ByteFormat.string(totals.returning)) sits in \(totals.returningCount == 1 ? "a cache" : "caches") that refill within minutes. Listed in the sidebar, left out of the figure."
+                value: "\(ByteFormat.string(totals.returning)) in \(totals.returningCount == 1 ? "a cache" : "caches") that refill within minutes."
             ))
         }
         if !survey.refillReadings.isEmpty {
             notes.append(Note(
                 label: "Since your last clean-up",
-                value: "Measured on this Mac: what each cleaned place holds now, against what it held straight after the clean-up."
+                value: "What each cleaned place holds now, against straight after."
             ))
         }
         if !survey.unreadableLocations.isEmpty {
             notes.append(Note(
                 label: "Locations that could not be read",
-                value: "The figure is a floor until Winnow can read them. Full Disk Access is only used to measure."
+                value: "The figure is a floor until they can be read. Full Disk Access is only used to measure."
             ))
         }
         return notes
@@ -161,14 +161,15 @@ struct OverviewPane: View {
     }
 }
 
-/// What the reclaimable figure is made of: one bar, the largest items in
-/// colour, the rest gathered into "Other".
+/// What the reclaimable figure is made of: one bar, the three largest items
+/// in colour, the rest gathered into "N more". Every item is in the sidebar;
+/// this is the shape of it, not a second list.
 struct Breakdown: View {
     let findings: [Finding]
     let total: Int64
     let select: (String) -> Void
 
-    private static let palette: [Color] = [.blue, .purple, .pink, .orange, .teal]
+    private static let palette: [Color] = [.blue, .purple, .pink]
     /// Between segments. `widths(for:in:)` subtracts it, so a bar drawn
     /// from those widths must lay them out with exactly this spacing.
     static let gap: CGFloat = 2
