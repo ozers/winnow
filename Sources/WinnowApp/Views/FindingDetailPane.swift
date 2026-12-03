@@ -89,7 +89,7 @@ struct FindingDetailPane: View {
             if showsMore {
                 Card {
                     CardRows(data: fields, id: \.label) { field in
-                        DetailField(label: field.label, value: field.value)
+                        LeadField(label: field.label, value: field.value)
                     }
                 }
                 if !finding.isAdviceOnly, let command = target.regeneration.commandText {
@@ -121,8 +121,8 @@ struct FindingDetailPane: View {
     }
 
     private var fields: [Field] {
+        // "Made by" is not here: it is the line under the title.
         var fields = [
-            Field(label: "Made by", value: target.producer),
             Field(label: "If you delete it", value: target.consequence),
             Field(label: "Getting it back", value: target.regeneration.advice),
             Field(label: "Coming back on its own", value: target.refill.detail),
@@ -132,13 +132,13 @@ struct FindingDetailPane: View {
         }
         if case .leftover(_, let confidence, let modified, let match) = target.origin {
             let age = modified.formatted(.relative(presentation: .named))
-            fields.append(Field(label: "Last written", value: "\(age). Nothing has touched it since."))
+            fields.append(Field(label: "Last written", value: "\(age), nothing since."))
             let sure: String
             switch (match, confidence) {
             case (.launchAgent, _):
                 sure = "The program it starts is no longer on this Mac."
             case (.folderName, _):
-                sure = "Only the folder's name says whose it is, and no installed app goes by that name. Check it is not another app's before removing it."
+                sure = "By folder name only; no installed app has that name. Check it isn't another app's."
             case (.bundleID, .likely):
                 sure = "No app by this maker is installed."
             case (.bundleID, .possible):
@@ -164,6 +164,7 @@ struct FindingDetailPane: View {
                     Text(target.producer)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .help(target.producer)
                 }
                 Spacer(minLength: 12)
                 // Advice-only items have nothing for Winnow to measure — the
@@ -188,5 +189,47 @@ struct FindingDetailPane: View {
                 }
             }
         }
+    }
+}
+
+/// A label beside its answer, with the answer's first sentence up front and
+/// the rest smaller beneath it: the first sentence is the answer, the rest is
+/// for whoever wants the reasons. Read across, not down a column of
+/// paragraphs.
+private struct LeadField: View {
+    let label: String
+    let value: String
+
+    private var parts: (lead: String, rest: String?) {
+        let text = value.prefix(1).uppercased() + value.dropFirst()
+        // The first ". " that ends a sentence; "e.g." and paths are rare in
+        // these, and a wrong split only moves text, it never loses it.
+        guard let end = text.range(of: ". ") else { return (text, nil) }
+        let lead = String(text[..<end.lowerBound]) + "."
+        let rest = String(text[end.upperBound...]).trimmingCharacters(in: .whitespaces)
+        return (lead, rest.isEmpty ? nil : rest)
+    }
+
+    var body: some View {
+        let parts = parts
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(label)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(width: 130, alignment: .leading)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(parts.lead)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let rest = parts.rest {
+                    Text(rest)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 2)
     }
 }

@@ -17,7 +17,9 @@ struct MapPane: View {
             switch model.phase {
             case .idle:
                 Card {
-                    Text("Winnow walks your home folder, takes out everything it already lists, and shows the folders over \(ByteFormat.string(FolderMapper.defaultThreshold)) that are left. They're shown so you can see where the space went. Winnow doesn't know what they are, so it never offers to delete them.")
+                    // Short on purpose: the button says what happens, and
+                    // the one thing to know is that nothing here is deleted.
+                    Label("Lists folders over \(ByteFormat.string(FolderMapper.defaultThreshold)). Only reads; never offers to delete them.", systemImage: "eye")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -26,9 +28,11 @@ struct MapPane: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Label("Needs Full Disk Access", systemImage: "lock")
                             .font(.headline)
-                        Text("Without it, macOS would ask about Desktop, Documents, Downloads and every app's container, one at a time. With it, Winnow can read the whole home folder. It still only reads.")
+                        // Why one grant instead of a prompt per folder is the
+                        // tooltip's to say.
+                        Text("To read your whole home folder. Winnow only reads.")
                             .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .help("Without it, macOS would ask about Desktop, Documents, Downloads and every app's container, one at a time.")
                         Button("Grant Access…", action: state.requestFullDiskAccess)
                     }
                 }
@@ -79,9 +83,10 @@ struct MapPane: View {
                         .foregroundStyle(.secondary)
                 }
                 ShareBar(fraction: map.total > 0 ? Double(map.listed) / Double(map.total) : 0, tint: .indigo)
-                Text("Of \(ByteFormat.string(map.total)) in your home folder, Winnow already lists \(ByteFormat.string(map.explained)) elsewhere. Walked in \(Int(map.duration.rounded())) s.")
+                Text("\(ByteFormat.string(map.explained)) of \(ByteFormat.string(map.total)) is already listed elsewhere · \(Int(map.duration.rounded())) s")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .help("Your home folder holds \(ByteFormat.string(map.total)). Winnow already lists \(ByteFormat.string(map.explained)) of it as caches, leftovers or backups; the folders below are the rest.")
             }
         }
 
@@ -103,10 +108,12 @@ struct MapPane: View {
             Card {
                 VStack(alignment: .leading, spacing: 6) {
                     if !map.unreadable.isEmpty {
-                        Label("macOS kept Winnow out of \(map.unreadable.count) folder\(map.unreadable.count == 1 ? "" : "s"). Their size is unknown and in no figure here.", systemImage: "lock")
+                        Label("\(map.unreadable.count) folder\(map.unreadable.count == 1 ? "" : "s") locked: size unknown, not counted", systemImage: "lock")
+                            .help(map.unreadable.map { ($0 as NSString).abbreviatingWithTildeInPath }.joined(separator: "\n"))
                     }
                     ForEach(map.skipped, id: \.path) { skipped in
-                        Label("Not walked: \((skipped.path as NSString).abbreviatingWithTildeInPath), \(skipped.reason).", systemImage: "icloud")
+                        Label("Skipped \((skipped.path as NSString).abbreviatingWithTildeInPath)", systemImage: "icloud")
+                            .help("Not walked: \(skipped.reason).")
                     }
                 }
                 .font(.callout)

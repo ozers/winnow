@@ -19,6 +19,7 @@ First public version.
 - Leftovers also found by folder name for Electron apps: only a folder holding a Chromium profile, only when no installed app's name, executable or identifier matches, and only ever as possible
 - Launch agents in `~/Library/LaunchAgents` whose program is gone are listed with the leftovers; system ones in `/Library` appear in `winnow doctor` with the command to remove them
 - Leftovers under 10 MB are folded away: one counted row in the window, a count and `--all` in `winnow leftovers`; launch agents always show
+- Window panes read faster: an item's details put each answer's first sentence beside its label with the reasons smaller beneath, and Large Folders says in one line what it does, with the longer notes as tooltips
 - The doctor reports each volume once (`mdutil` lists the data volume twice on macOS 26)
 - A target that is a single file (a launch agent, a `.binarycookies` file) is measured instead of read as zero
 - Checkup pane in the window: `winnow doctor`'s checks (free space, Spotlight, background items, home-folder project files) as one line each, problems first; reasons and the commands to copy fold out, none are run
