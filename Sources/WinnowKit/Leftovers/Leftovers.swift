@@ -193,6 +193,21 @@ public enum Leftovers {
             .joined(separator: " ")
     }
 
+    // MARK: - Listing
+
+    /// Below this a leftover is listed only when asked for: a container a
+    /// removed app left with a few kilobytes in it is real, and not worth
+    /// the read. The same figure as the app's other lists.
+    public static let listingThreshold: Int64 = 10_000_000
+
+    /// Big enough to list by default, or not about space at all: a launch
+    /// agent is a kilobyte and is listed for what it keeps trying to run.
+    /// The app and the CLI both ask this, so they hide the same ones.
+    public static func isWorthListing(_ finding: Finding, threshold: Int64 = listingThreshold) -> Bool {
+        if case .leftover(_, _, _, .launchAgent) = finding.target.origin { return true }
+        return finding.total.reclaimable >= threshold
+    }
+
     // MARK: - The running system
 
     /// Leftovers on this Mac, as catalog targets. Measuring them is

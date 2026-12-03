@@ -178,9 +178,12 @@ winnow leftovers --explain
 ```
  443,5 MB  [possible] leftover.superhuman  (folder "Superhuman", matched by name only)  last changed 7 months ago
  136,8 MB  [possible] leftover.com.operasoftware.OperaAir  last changed 3 months ago
-   1,3 MB  [likely]   leftover.com.sunstory.openusage  last changed 5 months ago
-    74 KB  [likely]   leftover.dev.kiro.desktop  last changed 8 months ago
+ 109,8 MB  [possible] leftover.kiro  (folder "Kiro", matched by name only)  last changed 7 months ago
+     and 9 under 10 MB, 14,4 MB together. Show them:  winnow leftovers --all
 ```
+
+Leftovers under 10 MB are counted but not listed unless you pass `--all`,
+and the app folds them into one row; launch agents are always listed.
 
 A folder counts as a leftover only when every one of these is true:
 

@@ -57,11 +57,8 @@ final class SurveyModel {
         findings.filter { $0.target.isLeftover && $0.total.reclaimable > 0 }
     }
 
-    /// Big enough, or not about space at all: a launch agent is a kilobyte
-    /// and is listed for what it keeps trying to run.
     private static func isWorthARow(_ finding: Finding) -> Bool {
-        if case .leftover(_, _, _, .launchAgent) = finding.target.origin { return true }
-        return finding.total.reclaimable >= noiseThreshold
+        Leftovers.isWorthListing(finding, threshold: noiseThreshold)
     }
 
     /// Measured items that refill within minutes. Listed, never counted.

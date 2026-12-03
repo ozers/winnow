@@ -61,6 +61,25 @@ import Testing
         }
     }
 
+    @Test("small leftovers are hidden by default, launch agents never")
+    func listing() throws {
+        try withScratch { folder in
+            try write(["Label": "com.gone.agent", "Program": folder + "/nope"], to: folder + "/a.plist")
+            let agent = LaunchItems.target(for: try #require(LaunchItems.orphans(in: folder).first))
+            let agentFinding = TargetSurvey().measure(agent, among: [agent])
+            // A single file is measured, not reported as zero: a zero would
+            // drop it from every list.
+            #expect(agentFinding.total.reclaimable > 0)
+            #expect(agentFinding.total.reclaimable < Leftovers.listingThreshold)
+            #expect(Leftovers.isWorthListing(agentFinding))
+
+            let leftover = Leftover(bundleID: "com.gone.app", confidence: .likely, paths: [folder + "/a.plist"], lastModified: .now).target
+            let small = TargetSurvey().measure(leftover, among: [leftover])
+            #expect(!Leftovers.isWorthListing(small))
+            #expect(Leftovers.isWorthListing(small, threshold: 1))
+        }
+    }
+
     @Test("system items get a command to run, in the right domain, quoted")
     func remedies() {
         let daemon = LaunchItems.Item(plist: "/Library/LaunchDaemons/org.x.helper.plist", label: "org.x.helper", program: "/gone", modified: .now)

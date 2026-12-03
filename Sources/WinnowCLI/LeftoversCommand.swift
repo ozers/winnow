@@ -21,14 +21,20 @@ struct Leftovers: ParsableCommand {
     @Flag(name: .long, help: "Show every path for each app.")
     var explain = false
 
+    @Flag(name: .long, help: "Also list leftovers under 10 MB, which are hidden by default.")
+    var all = false
+
     func run() throws {
         FileHandle.standardError.write(Data("looking for leftovers…\n".utf8))
         let scan = WinnowKit.Leftovers.currentScan()
-        let findings = TargetSurvey().run(targets: Catalog.targets + scan.leftovers.map(\.target) + LaunchItems.currentTargets())
+        let found = TargetSurvey().run(targets: Catalog.targets + scan.leftovers.map(\.target) + LaunchItems.currentTargets())
             .filter { $0.target.isLeftover && $0.total.reclaimable > 0 }
+        // Hidden, not dropped: counted below, one flag away.
+        let findings = all ? found : found.filter { WinnowKit.Leftovers.isWorthListing($0) }
+        let hidden = found.filter { finding in !findings.contains { $0.target.key == finding.target.key } }
 
         print("")
-        if findings.isEmpty {
+        if found.isEmpty {
             print("No leftovers found.")
         }
         var total: Int64 = 0
@@ -44,7 +50,7 @@ struct Leftovers: ParsableCommand {
             switch match {
             case .bundleID: name = shown
             case .folderName: name = "\(shown)  (folder \"\(id)\", matched by name only)"
-            case .launchAgent: name = "\(id)  (launch agent whose program is gone)"
+            case .launchAgent: name = "\(shown)  (launch agent whose program is gone)"
             }
             print("\(Format.styled(size, Format.bold))  \(Format.styled(mark, Format.dim))\(name)  \(Format.styled("last changed " + age, Format.dim))")
             if explain {
@@ -53,9 +59,14 @@ struct Leftovers: ParsableCommand {
                 }
             }
         }
-        if !findings.isEmpty {
+        if !hidden.isEmpty {
+            let bytes = hidden.reduce(0) { $0 + $1.total.reclaimable }
+            print(Format.styled("     and \(hidden.count) under \(Format.bytes(WinnowKit.Leftovers.listingThreshold)), \(Format.bytes(bytes)) together. Show them:  winnow leftovers --all", Format.dim))
+        }
+        if !found.isEmpty {
+            let everything = total + hidden.reduce(0) { $0 + $1.total.reclaimable }
             print("")
-            print("\(Format.bytes(total)) across \(findings.count) app\(findings.count == 1 ? "" : "s") no longer installed.")
+            print("\(Format.bytes(everything)) across \(found.count) item\(found.count == 1 ? "" : "s") left by apps no longer installed.")
             print(Format.styled("Remove one:  winnow clean --only <key> --apply   (to the Trash)", Format.dim))
         }
         if !scan.skippedRoots.isEmpty {

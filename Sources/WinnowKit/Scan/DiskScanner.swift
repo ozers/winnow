@@ -43,6 +43,39 @@ public final class DiskScanner: Sendable {
 
     private let enumerator: BulkEnumerator
 
+    /// A root that is a single file, such as a launch agent's property list,
+    /// measured as one entry of its folder, the same way the walk measures a
+    /// file inside a folder. nil when the root is not a regular file.
+    private static func scanFile(_ path: String, started: Date) -> ScanResult? {
+        var info = stat()
+        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return nil }
+        let parent = (path as NSString).deletingLastPathComponent
+        let name = (path as NSString).lastPathComponent
+        var total = ByteTotal()
+        var found = false
+        do {
+            try BulkEnumerator().enumerate(path: parent) { facts in
+                guard facts.name == name, facts.kind == .file else { return }
+                found = true
+                total.fileCount = 1
+                total.logical = facts.logicalSize
+                // Another hard link keeps the data: removing this one frees
+                // nothing.
+                guard facts.linkCount <= 1 else { return }
+                total.reclaimable = facts.reclaimableSize
+                total.allocated = facts.allocatedSize
+                if !facts.bestOnDisk.exact { total.unverifiedBytes = facts.allocatedSize }
+            }
+        } catch {
+            let gap = Gap(path: path, reason: (error as? BulkEnumerator.Failure).map(reason(for:)) ?? .other(errno: EIO))
+            return ScanResult(root: ScanNode(path: path, name: name, total: ByteTotal()), gaps: [gap], duration: Date().timeIntervalSince(started))
+        }
+        guard found else {
+            return ScanResult(root: ScanNode(path: path, name: name, total: ByteTotal()), gaps: [Gap(path: path, reason: .vanished)], duration: Date().timeIntervalSince(started))
+        }
+        return ScanResult(root: ScanNode(path: path, name: name, total: total), gaps: [], duration: Date().timeIntervalSince(started))
+    }
+
     public init(enumerator: BulkEnumerator = BulkEnumerator()) {
         self.enumerator = enumerator
     }
@@ -54,6 +87,7 @@ public final class DiskScanner: Sendable {
     ) -> ScanResult {
         let started = Date()
         let rootPath = (root as NSString).standardizingPath
+        if let single = Self.scanFile(rootPath, started: started) { return single }
         let state = ScanState()
         state.push(rootPath)
 
