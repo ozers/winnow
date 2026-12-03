@@ -7,6 +7,7 @@ import WinnowKit
 enum Pane: Hashable {
     case overview
     case map
+    case doctor
     case finding(String)
 }
 
@@ -31,6 +32,7 @@ final class AppState {
     let survey: SurveyModel
     let cleanup: CleanupModel
     let map = MapModel()
+    let doctor = DoctorModel()
     let navigation = Navigation()
 
     private(set) lazy var mainWindow = MainWindowController(state: self)

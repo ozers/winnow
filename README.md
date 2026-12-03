@@ -105,7 +105,9 @@ see:
 Winnow again. Every measured item is in the sidebar. Each item's page shows
 its size, how it comes back and where it lives, with a button to show each
 location in Finder. What you'd notice once it's gone, and how to get it back,
-is under *More…*.
+is under *More…*. **Large Folders** maps what Winnow can't explain, and
+**Checkup** runs the same read-only checks as `winnow doctor`, with each fix
+as a command to copy.
 
 **Clean Up** measures again, then asks about kinds of things, not every row:
 
@@ -421,7 +423,9 @@ interval refilled nothing while it was asleep.
 winnow doctor
 ```
 
-Checks four things, without root, and changes nothing:
+Checks four things, without root, and changes nothing. The app's
+**Checkup** pane runs the same checks when you open it, with a copy button
+beside each command:
 
 - **Spotlight.** `mdutil -s` only says whether a volume *should* be indexed, so
   for enabled volumes the doctor also asks `mdfind` for files it can see on

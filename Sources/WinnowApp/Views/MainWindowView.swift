@@ -24,6 +24,8 @@ struct MainWindowView: View {
                     .tag(Pane.overview)
                 Label("Large Folders", systemImage: "square.grid.3x3.topleft.filled")
                     .tag(Pane.map)
+                Label("Checkup", systemImage: "stethoscope")
+                    .tag(Pane.doctor)
 
                 if !survey.lasting.isEmpty {
                     Section("Can be freed") {
@@ -113,6 +115,8 @@ struct MainWindowView: View {
             }
         case .map:
             MapPane(state: state)
+        case .doctor:
+            DoctorPane(state: state)
         case .overview, nil:
             OverviewPane(state: state)
         }
