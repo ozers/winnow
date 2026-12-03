@@ -77,6 +77,7 @@ extension Target {
         case "leftover": return "app.dashed"
         case "appcache": return "macwindow"
         case "backup": return "iphone"
+        case "editor": return "puzzlepiece.extension"
         case "sandbox": return "lock.rectangle.stack"
         case "adobe": return "film"
         case "unity": return "cube"

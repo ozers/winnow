@@ -170,6 +170,16 @@ public enum Catalog {
             consequence: "The next install downloads instead of reading from disk."
         ),
         Target(
+            key: "npm.npx",
+            title: "npx packages",
+            producer: "npx",
+            paths: ["~/.npm/_npx"],
+            tier: .regenerating,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "downloaded again the next time npx runs that package"),
+            consequence: "Each package you run with npx is downloaded again the first time you next run it. Nothing installed in a project is touched."
+        ),
+        Target(
             key: "yarn.cache",
             title: "Yarn cache",
             producer: "Yarn",

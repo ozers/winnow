@@ -170,7 +170,37 @@ public struct AppCacheScanner: Sendable {
     }
 
     public func scan() -> [Target] {
-        chromiumTargets() + (sandboxTarget().map { [$0] } ?? [])
+        chromiumTargets() + (sandboxTarget().map { [$0] } ?? []) + appleContainerTargets()
+    }
+
+    /// Caches inside Apple's own containers that are worth naming. Apple's
+    /// containers are left out of ``sandboxTarget()`` as a whole; these are
+    /// let in one by one, by exact path.
+    static let appleContainerCaches: [(container: String, folder: String, target: @Sendable (String) -> Target)] = [
+        ("com.apple.CoreDevice.CoreDeviceService", "AppInstallationBinaryDeltas", { path in
+            Target(
+                key: "xcode.install-deltas",
+                title: "Device install deltas",
+                producer: "Xcode, installing apps on devices through CoreDevice",
+                paths: [path],
+                tier: .rebuildCost,
+                refill: .whenYouBuild,
+                regeneration: .automatic(detail: "made again as you run apps on a device"),
+                consequence: "The next time you run an app on an iPhone or iPad, Xcode copies the whole app instead of only what changed, which is slower once."
+            )
+        }),
+    ]
+
+    func appleContainerTargets() -> [Target] {
+        guard let containersRoot else { return [] }
+        return Self.appleContainerCaches.compactMap { entry in
+            let container = containersRoot + "/" + entry.container
+            let path = container + "/Data/Library/Caches/" + entry.folder
+            guard !excludingPaths.contains(path),
+                  [container, container + "/Data", container + "/Data/Library", container + "/Data/Library/Caches", path]
+                    .allSatisfy(AppCaches.isRealDirectory) else { return nil }
+            return entry.target(path)
+        }
     }
 
     func chromiumTargets() -> [Target] {

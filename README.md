@@ -240,7 +240,19 @@ With Full Disk Access, Winnow also measures the `Library/Caches` folder inside
 each sandboxed app's container. Without it, macOS would ask about every
 container, so Winnow doesn't look.
 
-The catalog also names the Adobe media cache and Unity's package cache.
+The catalog also names the Adobe media cache, Unity's package cache, npx's
+package cache (`~/.npm/_npx`) and Xcode's device install deltas.
+
+### Old editor extension versions
+
+VS Code and the editors built from it (Cursor, Windsurf, Kiro, VSCodium,
+Antigravity) install an extension update next to the version it replaces.
+They mark the old folder in `extensions/.obsolete` and drop it from
+`extensions/extensions.json`, then often never delete it. An AI extension that
+updates weekly leaves about a gigabyte a month behind. Winnow lists a folder
+only when both of those files agree it was replaced. It's offered under
+*Only if you say so*, because a window opened before the update may still be
+running the old version until it reloads.
 
 ## iPhone and iPad backups
 

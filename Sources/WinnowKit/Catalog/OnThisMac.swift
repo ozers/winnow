@@ -15,6 +15,6 @@ extension Catalog {
             excludingPaths: CatalogAccess.permittedPaths(in: targets),
             excludingTrees: Set(leftovers.flatMap(\.paths))
         )
-        return targets + caches + DeviceBackups.currentTargets() + leftovers
+        return targets + caches + StaleExtensions.currentTargets() + DeviceBackups.currentTargets() + leftovers
     }
 }
