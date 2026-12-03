@@ -55,11 +55,14 @@ honest one.
   Code and every other app built on Chromium keep hundreds of megabytes of
   cache next to your sign-in and settings. Winnow tells the two apart.
 - 🧳 **Finds what removed apps left behind.** Dragging an app to the Trash
-  leaves its data in `~/Library`. Winnow finds it by bundle identifier and
-  checks that nothing still uses it before offering it.
-- 🔍 **Checks Spotlight and low space.** `winnow doctor` finds a broken
-  Spotlight index and a disk too full for macOS to work, and tells you how to
-  fix them.
+  leaves its data in `~/Library`, and often a launch agent that keeps trying
+  to start it. Winnow finds them by bundle identifier (or, for Electron apps,
+  by name and layout) and checks that nothing still uses them before
+  offering them.
+- 🔍 **Checks what a cleaner can't fix.** `winnow doctor` finds a broken
+  Spotlight index, a disk too full for macOS to work, system background items
+  whose program is gone and project files left in your home folder, and tells
+  you how to fix them.
 - ⌨️ **Comes as an app and a CLI.** Both run on the same engine, so they report
   the same numbers.
 
@@ -126,7 +129,7 @@ winnow leftovers  # what removed apps left in ~/Library
 winnow map        # big folders Winnow can't explain; removes nothing
 winnow scan PATH  # total any directory tree
 winnow clean      # preview a clean-up; --apply carries it out
-winnow doctor     # check Spotlight and low free space; changes nothing
+winnow doctor     # check Spotlight, free space, background items, home folder; changes nothing
 ```
 
 ```
@@ -173,16 +176,17 @@ winnow leftovers --explain
 ```
 
 ```
- 136,8 MB  [possible] com.operasoftware.OperaAir  last changed 3 months ago
-   1,3 MB  [likely]   com.sunstory.openusage  last changed 5 months ago
-    74 KB  [likely]   dev.kiro.desktop  last changed 8 months ago
+ 443,5 MB  [possible] leftover.superhuman  (folder "Superhuman", matched by name only)  last changed 7 months ago
+ 136,8 MB  [possible] leftover.com.operasoftware.OperaAir  last changed 3 months ago
+   1,3 MB  [likely]   leftover.com.sunstory.openusage  last changed 5 months ago
+    74 KB  [likely]   leftover.dev.kiro.desktop  last changed 8 months ago
 ```
 
 A folder counts as a leftover only when every one of these is true:
 
 - **Its name is a bundle identifier** (`com.vendor.app`), so there is
   something exact to look up. A folder just called `Slack` could belong to
-  anything, so Winnow doesn't guess.
+  anything; see below for the one case where a plain name is enough.
 - **No app with that identifier is installed**, and none it belongs to
   (`com.vendor.app.helper`). Winnow checks the app folders and asks Launch
   Services, which also knows about apps on other disks.
@@ -199,7 +203,39 @@ library in `group.is.workflow.*`). In the app, the likely ones form a *Removed a
 switch in Clean Up, off by default. Possible ones appear one by one under
 *Only if you say so*. Everything goes to the Trash.
 
-Where Winnow looks: `Application Support`, `Containers`, `Group Containers`,
+### Folders named after the app
+
+Electron apps (Slack, Notion, Superhuman, Kiro) name their folder in
+`Application Support` after themselves, not their identifier. Winnow counts
+one of those only when:
+
+- it holds a **Chromium profile** at its top (Chromium's `Preferences`
+  file), which is how Electron apps lay out their folder and nothing else
+  does. A plain folder with an app-like name is left alone;
+- **no installed app goes by that name**: not its file name, `CFBundleName`,
+  display name or executable, nor any word of its identifier
+  (`com.electron.realtimeboard` is Miro), nor a command on your `PATH`. Case,
+  spaces and punctuation are ignored, and a prefix either way counts as a
+  match (`Docker Desktop` is Docker's), so a near miss keeps the folder off
+  the list rather than putting it on;
+- it's not Apple's, not a link, and quiet for two weeks, as above.
+
+A name is a weaker tie than an identifier, so these are only ever
+**possible**: shown one by one, never switched on in bulk.
+
+### Launch agents whose program is gone
+
+An app that starts something at login leaves a property list in
+`~/Library/LaunchAgents`, and launchd keeps trying to start it after the app
+is gone. When the program it names is an absolute path with nothing there
+(and not on a disk under `/Volumes`, which may just be unplugged), the agent
+is listed with the leftovers, as possible. It frees almost no space; it stops
+something that runs. Items in `/Library` need an administrator, so
+`winnow doctor` lists them with the command to run instead.
+
+### Where Winnow looks
+
+`Application Support`, `Containers`, `Group Containers`,
 `HTTPStorages` and `WebKit` under `~/Library`. Caches, logs and saved window
 state are already covered by their own catalog targets. Preferences are left
 alone, because a plist frees almost nothing. Containers can only be read with
@@ -207,7 +243,8 @@ Full Disk Access; without it Winnow skips them and says so.
 
 `~/Library/Application Support` is otherwise one of the never-deleted
 folders. The exception is a single level deep: a folder directly inside it,
-named after an identifier that passes all the checks above. The engine checks
+named after an identifier, or holding a Chromium profile under an app's name,
+that passes all the checks above. The engine checks
 again at the moment of removal, so reinstalling the app in between blocks the
 removal.
 
@@ -381,8 +418,7 @@ interval refilled nothing while it was asleep.
 winnow doctor
 ```
 
-Checks two things that go wrong on a cleaned or nearly full Mac, without root,
-and changes nothing:
+Checks four things, without root, and changes nothing:
 
 - **Spotlight.** `mdutil -s` only says whether a volume *should* be indexed, so
   for enabled volumes the doctor also asks `mdfind` for files it can see on
@@ -392,6 +428,18 @@ and changes nothing:
 - **Low space.** It says what's at risk below the threshold (updates, swap),
   and what's taking room that isn't yours to clean: swap, local Time Machine
   snapshots, staged updates.
+- **Background items whose program is gone.** Launch agents and daemons in
+  `/Library` that start a program no longer on the Mac, with the
+  `launchctl bootout` and `rm` to run (as an administrator) if you want them
+  gone. Yours in `~/Library/LaunchAgents` are listed with the leftovers.
+- **Project files in your home folder.** A `package.json`, `node_modules`,
+  lockfile, Python virtual environment or `Podfile` directly in `~` is
+  usually a command run before `cd`-ing into the project. It matters beyond
+  its size: npm takes the nearest folder above with a `package.json` or
+  `node_modules` as the project, so `npm install` in any folder under `~`
+  that lacks its own `package.json` quietly installs into `~/node_modules`.
+  The doctor shows what `package.json` depends on, so you can tell whether
+  it's yours, and prints the `mv … ~/.Trash/` to run if it isn't.
 
 ## Why it isn't on the Mac App Store
 
@@ -412,9 +460,9 @@ Sources/
     AppCaches/      Chromium and sandboxed app caches found on this Mac
     Backups/        iPhone and iPad backups
     Map/            the large-folder map
-    Leftovers/      finding what removed apps left behind
+    Leftovers/      what removed apps left behind, launch agents included
     Safety/         the never-deleted folders
-    Doctor/         read-only Spotlight and free-space checks
+    Doctor/         read-only checks: Spotlight, free space, home folder
   WinnowCLI/        the `winnow` command
   WinnowApp/        the menu bar app (SwiftUI)
 Tests/WinnowKitTests

@@ -16,3 +16,6 @@ First public version.
 - iPhone and iPad backups: one item per device, named from the backup, never in bulk, removed only by name
 - Large-folder map: `winnow map` and a Large Folders pane list the big folders Winnow can't explain, never offering them for removal
 - Leftovers from removed apps: found by bundle identifier, checked against installed apps, Launch Services and `PATH`; `winnow leftovers` and a Clean Up switch that is off by default
+- Leftovers also found by folder name for Electron apps: only a folder holding a Chromium profile, only when no installed app's name, executable or identifier matches, and only ever as possible
+- Launch agents in `~/Library/LaunchAgents` whose program is gone are listed with the leftovers; system ones in `/Library` appear in `winnow doctor` with the command to remove them
+- `winnow doctor` flags project files in the home folder (`package.json`, `node_modules`, lockfiles, virtual environments, `Podfile`) and explains npm's walk-up

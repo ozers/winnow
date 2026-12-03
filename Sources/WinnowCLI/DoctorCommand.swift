@@ -6,7 +6,7 @@ import WinnowKit
 
 struct Doctor: ParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Checks Spotlight and low free space. Reads only; changes nothing.",
+        abstract: "Checks free space, Spotlight, background items and project files in your home folder. Reads only; changes nothing.",
         discussion: """
         Anything that would change the system — rebuilding an index, thinning \
         snapshots — is printed as the command to run, with what it does and \
@@ -34,11 +34,80 @@ struct Doctor: ParsableCommand {
         let spotlight = SpotlightDoctor().diagnose()
         let space = try SpaceDoctor(policy: LowSpacePolicy(lowGB: lowGB, criticalGB: criticalGB)).diagnose()
 
+        let systemOrphans = LaunchItems.currentSystemOrphans()
+        let userOrphans = LaunchItems.orphans(in: ProtectedPaths.expand(LaunchItems.userFolder))
+        let homeProjects = HomeProjectDoctor().diagnose()
+
         print("")
         printSpace(space)
         print("")
         printSpotlight(spotlight)
         print("")
+        printBackgroundItems(system: systemOrphans, user: userOrphans)
+        print("")
+        printHomeProjects(homeProjects)
+        print("")
+    }
+
+    // MARK: Background items
+
+    private func printBackgroundItems(system: [LaunchItems.Item], user: [LaunchItems.Item]) {
+        print(Format.styled("Background items", Format.bold))
+        if system.isEmpty && user.isEmpty {
+            print("  None start a program that is gone.")
+            return
+        }
+        if !user.isEmpty {
+            print("  \(user.count) of yours in ~/Library/LaunchAgents start\(user.count == 1 ? "s" : "") a program that is gone:")
+            for item in user {
+                print("    \(item.label)")
+                print(Format.styled("      \(item.program)", Format.dim))
+            }
+            print(Format.styled("    Listed with removed apps' leftovers: winnow leftovers", Format.dim))
+        }
+        if !system.isEmpty {
+            if !user.isEmpty { print("") }
+            print("  \(system.count) in /Library start\(system.count == 1 ? "s" : "") a program that is gone:")
+            for item in system {
+                print("    \(item.label)  \(Format.styled("(" + (item.isDaemon ? "daemon" : "agent") + ")", Format.dim))")
+                print(Format.styled("      \(item.program)", Format.dim))
+            }
+            printWrapped(
+                "These belong to the system, so removing them needs an administrator. launchd tries them at every start and logs the failure; they take no real space.",
+                bullet: "  ", indent: "  ", dim: true
+            )
+            printRemedies(system.flatMap(LaunchItems.remedies(for:)))
+        }
+    }
+
+    // MARK: Project files in the home folder
+
+    private func printHomeProjects(_ groups: [HomeProjectDoctor.Group]) {
+        print(Format.styled("Project files in your home folder", Format.bold))
+        if groups.isEmpty {
+            print("  None.")
+            return
+        }
+        for group in groups {
+            print("  \(group.ecosystem.name):")
+            for found in group.found {
+                var line = "    ~/\(found.name)\(found.isFolder ? "/" : "")"
+                if found.isFolder {
+                    line += "  " + Format.styled(found.bytes.map(Format.bytes) ?? "size unknown", Format.dim)
+                }
+                if let modified = found.modified {
+                    line += Format.styled("  changed " + RelativeDateTimeFormatter().localizedString(for: modified, relativeTo: .now), Format.dim)
+                }
+                print(line)
+                if !found.dependencies.isEmpty {
+                    let shown = found.dependencies.prefix(8).joined(separator: ", ")
+                    let more = found.dependencies.count > 8 ? " and \(found.dependencies.count - 8) more" : ""
+                    print(Format.styled("      depends on \(shown)\(more)", Format.dim))
+                }
+            }
+            printWrapped(group.ecosystem.hazard, bullet: "    ", indent: "    ", dim: true)
+            printRemedies(group.remedies, indent: "    ")
+        }
     }
 
     // MARK: Space

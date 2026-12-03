@@ -144,7 +144,9 @@ public struct Target: Sendable, Identifiable {
 
     public enum Origin: Sendable, Equatable {
         case catalog
-        case leftover(bundleID: String, confidence: Leftovers.Confidence, lastModified: Date)
+        /// `bundleID` is the identifier the folders are named after, or, for
+        /// a match by folder name, the folder's name.
+        case leftover(bundleID: String, confidence: Leftovers.Confidence, lastModified: Date, match: Leftovers.Match = .bundleID)
     }
 
     public var isLeftover: Bool {

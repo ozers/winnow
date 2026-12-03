@@ -12,8 +12,11 @@ import Foundation
 /// called a leftover when all of these hold:
 ///
 /// - its name is a bundle identifier (`com.vendor.app`), so there is
-///   something exact to look up. A folder called `Slack` could be anyone's;
-///   those are not guessed at;
+///   something exact to look up. A folder called `Slack` could be anyone's,
+///   so a plain name counts only in one case: a folder in
+///   `~/Library/Application Support` laid out as a Chromium profile, the way
+///   Electron apps lay out theirs, that no installed app's name matches.
+///   Those are only ever possible (see ``Match/folderName``);
 /// - no app with that identifier, or one it belongs to, is installed —
 ///   checked against the app folders and against Launch Services, which also
 ///   knows apps on other disks;
@@ -31,6 +34,19 @@ public enum Leftovers {
         case likely
         /// Another app by the same maker is installed and might use it.
         case possible
+    }
+
+    /// What tied the folders to an app.
+    public enum Match: String, Sendable {
+        /// Their name is the app's bundle identifier.
+        case bundleID
+        /// A folder in `~/Library/Application Support` named like an app
+        /// (`Superhuman`), holding a Chromium profile, with no installed app
+        /// of that name. A name is weaker than an identifier, so these are
+        /// only ever possible.
+        case folderName
+        /// A launch agent whose program is gone (see ``LaunchItems``).
+        case launchAgent
     }
 
     /// One place leftovers are looked for.
@@ -191,7 +207,8 @@ public enum Leftovers {
             registry: SystemAppRegistry(),
             roots: roots,
             hasFullDiskAccess: FullDiskAccess.isProbablyGranted,
-            excludingPaths: CatalogAccess.permittedPaths(in: Catalog.targets)
+            excludingPaths: CatalogAccess.permittedPaths(in: Catalog.targets),
+            namedRoot: ProtectedPaths.expand(namedRoot)
         )
         .scan()
     }
@@ -203,41 +220,108 @@ public enum Leftovers {
     public static func isRemovableInProtectedFolder(_ path: String, registry: AppRegistry = SystemAppRegistry(), now: Date = .now) -> Bool {
         let standardized = (path as NSString).standardizingPath
         let parent = (standardized as NSString).deletingLastPathComponent
-        guard parent == ProtectedPaths.expand("~/Library/Application Support") else { return false }
+        guard parent == ProtectedPaths.expand(namedRoot) else { return false }
         let name = (standardized as NSString).lastPathComponent
-        guard let id = bundleID(fromEntry: name, naming: .bundleID), name == id else { return false }
-        guard !isApple(id), !registry.isInstalled(id), !namesCommandLineTool(id) else { return false }
+        if let id = bundleID(fromEntry: name, naming: .bundleID), name == id {
+            guard !isApple(id), !registry.isInstalled(id), !namesCommandLineTool(id) else { return false }
+        } else {
+            guard isAppNamedFolder(standardized), !registry.hasApp(named: name) else { return false }
+        }
         guard let modified = LeftoverScanner.lastModified(standardized),
               now.timeIntervalSince(modified) >= quietPeriod else { return false }
         return true
+    }
+
+    // MARK: - Folders named after an app
+
+    /// Where apps name their folder after themselves rather than their
+    /// identifier.
+    static let namedRoot = "~/Library/Application Support"
+
+    /// A folder that can be matched by name: a real folder (not a link), not
+    /// hidden, not Apple's, not named like a bundle identifier (those are
+    /// matched exactly), holding Chromium's `Preferences` file directly.
+    ///
+    /// The profile is what makes a name enough to go on. Electron apps
+    /// (Slack, Notion, Superhuman) keep one at the top of a folder named
+    /// after themselves, and nothing else lays a folder out that way. A
+    /// folder without one could be anything, a library or a tool's data,
+    /// and is not guessed at.
+    static func isAppNamedFolder(_ path: String) -> Bool {
+        let name = (path as NSString).lastPathComponent
+        guard AppCaches.isAppFolderName(name), bundleID(fromEntry: name, naming: .bundleID) == nil else { return false }
+        return AppCaches.isRealDirectory(path) && AppCaches.isRegularFile(path + "/Preferences")
+    }
+
+    /// `Docker Desktop` → `dockerdesktop`: case, spaces and punctuation are
+    /// where an app's name and its folder's name differ most.
+    static func normalizedName(_ name: String) -> String {
+        String(name.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
+    }
+
+    /// True when a folder called `folder` could belong to an app whose names
+    /// are `installed` (already normalized). A prefix either way counts, so
+    /// `Docker Desktop` is Docker's and `obs-studio` is OBS's: a miss here
+    /// leaves a leftover unlisted, which is the safe way to be wrong.
+    static func nameMatches(_ folder: String, anyOf installed: Set<String>) -> Bool {
+        let name = normalizedName(folder)
+        guard !name.isEmpty else { return true }
+        if installed.contains(name) { return true }
+        return installed.contains { app in
+            app.count >= 3 && (name.hasPrefix(app) || (name.count >= 3 && app.hasPrefix(name)))
+        }
     }
 }
 
 /// One app's leftovers, in every place it left them.
 public struct Leftover: Sendable {
+    /// The bundle identifier, or for a match by name, the folder's name.
     public var bundleID: String
     public var confidence: Leftovers.Confidence
     public var paths: [String]
     public var lastModified: Date
+    public var match: Leftovers.Match = .bundleID
 
-    public var key: String { Leftovers.keyPrefix + bundleID }
+    public init(bundleID: String, confidence: Leftovers.Confidence, paths: [String], lastModified: Date, match: Leftovers.Match = .bundleID) {
+        self.bundleID = bundleID
+        self.confidence = confidence
+        self.paths = paths
+        self.lastModified = lastModified
+        self.match = match
+    }
+
+    /// A folder name can hold spaces and capitals, so its key uses a slug.
+    /// A slug has no dots and an identifier always has two, so the two kinds
+    /// of key cannot meet.
+    public var key: String {
+        Leftovers.keyPrefix + (match == .bundleID ? bundleID : AppCaches.slug(bundleID))
+    }
 
     public var target: Target {
         var consequence = "Settings and data this app kept are gone. If you install it again, it starts as new."
-        if confidence == .possible {
+        switch (match, confidence) {
+        case (.folderName, _):
+            consequence = "Sign-in, settings and data this app kept are gone. If you install it again, it starts as new. Only the folder's name ties it to the app, so check it is not another app's first."
+        case (.bundleID, .possible):
             consequence += " Another app by the same maker is installed and may share this."
+        case (.bundleID, .likely), (.launchAgent, _):
+            break
         }
+        let title = match == .bundleID ? Leftovers.displayName(for: bundleID) : AppCaches.displayName(bundleID)
+        let producer = match == .bundleID
+            ? "Left by \(bundleID), which is no longer installed"
+            : "Left by \(bundleID), which is no longer installed"
         return Target(
             key: key,
-            title: Leftovers.displayName(for: bundleID),
-            producer: "Left by \(bundleID), which is no longer installed",
+            title: title,
+            producer: producer,
             paths: paths,
             tier: .userDecision,
             refill: .staysGone,
             regeneration: .manual("Not by itself. Reinstalling the app starts it from scratch."),
             consequence: consequence,
             preservesContainer: false,
-            origin: .leftover(bundleID: bundleID, confidence: confidence, lastModified: lastModified)
+            origin: .leftover(bundleID: bundleID, confidence: confidence, lastModified: lastModified, match: match)
         )
     }
 }
@@ -257,6 +341,9 @@ public struct LeftoverScanner: Sendable {
     /// Paths catalog targets already own. Anything equal to, inside, or
     /// around one is theirs, not a leftover.
     let excludingPaths: Set<String>
+    /// Where folders named after an app, rather than its identifier, are
+    /// looked for. `nil` leaves them out.
+    let namedRoot: String?
     let now: Date
 
     public init(
@@ -264,12 +351,14 @@ public struct LeftoverScanner: Sendable {
         roots: [Leftovers.Root],
         hasFullDiskAccess: Bool,
         excludingPaths: Set<String> = [],
+        namedRoot: String? = nil,
         now: Date = .now
     ) {
         self.registry = registry
         self.roots = roots
         self.hasFullDiskAccess = hasFullDiskAccess
         self.excludingPaths = excludingPaths
+        self.namedRoot = namedRoot
         self.now = now
     }
 
@@ -319,8 +408,24 @@ public struct LeftoverScanner: Sendable {
             }
         }
 
-        let leftovers = byID.values.sorted { $0.bundleID < $1.bundleID }
+        let leftovers = (byID.values.sorted { $0.bundleID < $1.bundleID }) + namedLeftovers()
         return LeftoverScan(leftovers: leftovers, skippedRoots: skipped)
+    }
+
+    /// Folders in ``namedRoot`` named after an app that is gone. Always
+    /// possible: a name is a weaker tie than an identifier.
+    func namedLeftovers() -> [Leftover] {
+        guard let namedRoot,
+              let names = try? FileManager.default.contentsOfDirectory(atPath: namedRoot) else { return [] }
+        var found: [Leftover] = []
+        for name in names.sorted() {
+            let path = namedRoot + "/" + name
+            guard Leftovers.isAppNamedFolder(path), !registry.hasApp(named: name), !overlapsCatalog(path) else { continue }
+            guard let modified = Self.lastModified(path),
+                  now.timeIntervalSince(modified) >= Leftovers.quietPeriod else { continue }
+            found.append(Leftover(bundleID: name, confidence: .possible, paths: [path], lastModified: modified, match: .folderName))
+        }
+        return found
     }
 
     private func overlapsCatalog(_ path: String) -> Bool {
@@ -358,6 +463,9 @@ public protocol AppRegistry: Sendable {
     func isInstalled(_ bundleID: String) -> Bool
     /// `com.vendor` for every installed app.
     var installedVendors: Set<String> { get }
+    /// True when an installed app, or a command, could go by `name`: the
+    /// name of a folder an app made for itself.
+    func hasApp(named name: String) -> Bool
 }
 
 extension AppRegistry {
@@ -376,10 +484,17 @@ extension AppRegistry {
 public struct FixedAppRegistry: AppRegistry {
     let ids: Set<String>
     let commands: Set<String>
+    let names: Set<String>
 
-    public init(_ ids: [String], commands: [String] = []) {
+    public init(_ ids: [String], commands: [String] = [], names: [String] = []) {
         self.ids = Set(ids.map { $0.lowercased() })
         self.commands = Set(commands)
+        self.names = SystemAppRegistry.names(of: names, ids: ids)
+    }
+
+    public func hasApp(named name: String) -> Bool {
+        Leftovers.nameMatches(name, anyOf: names)
+            || commands.contains(name.lowercased())
     }
 
     public func isInstalled(_ bundleID: String) -> Bool {
@@ -397,11 +512,34 @@ public struct FixedAppRegistry: AppRegistry {
 /// disks and apps run from a build folder.
 public struct SystemAppRegistry: AppRegistry {
     private let ids: Set<String>
+    /// Normalized names of every app found: file name, `CFBundleName`,
+    /// `CFBundleDisplayName`, executable, and the words of its identifier.
+    private let names: Set<String>
     private let binDirectories: [String]
 
     public init() {
-        ids = Self.scanApplicationFolders()
+        let found = Self.scanApplicationFolders()
+        ids = found.ids
+        names = Self.names(of: found.names, ids: Array(found.ids))
         binDirectories = Self.commandDirectories()
+    }
+
+    public func hasApp(named name: String) -> Bool {
+        if Leftovers.nameMatches(name, anyOf: names) { return true }
+        let command = name.lowercased()
+        return binDirectories.contains { FileManager.default.isExecutableFile(atPath: $0 + "/" + command) }
+    }
+
+    /// Every name an app could give its folder, normalized. An Electron
+    /// app's identifier often carries its old name (`com.electron.realtimeboard`
+    /// is Miro), so the words of each identifier count as names too.
+    static func names(of names: [String], ids: [String]) -> Set<String> {
+        var all = Set(names.map(Leftovers.normalizedName))
+        for id in ids {
+            for word in Leftovers.commandNames(for: id) { all.insert(Leftovers.normalizedName(word)) }
+        }
+        all.remove("")
+        return all
     }
 
     public func isInstalled(_ bundleID: String) -> Bool {
@@ -451,29 +589,39 @@ public struct SystemAppRegistry: AppRegistry {
 
     /// Bundle identifiers of every `.app` up to three folders deep, and of the
     /// apps, extensions and helpers inside each one.
-    static func scanApplicationFolders() -> Set<String> {
-        var ids: Set<String> = []
+    static func scanApplicationFolders() -> (ids: Set<String>, names: [String]) {
+        var found = Found()
         for folder in folders {
-            collect(in: ProtectedPaths.expand(folder), depth: 0, into: &ids)
+            collect(in: ProtectedPaths.expand(folder), depth: 0, into: &found)
         }
-        return ids
+        return (found.ids, found.names)
     }
 
-    private static func collect(in directory: String, depth: Int, into ids: inout Set<String>) {
+    private struct Found {
+        var ids: Set<String> = []
+        var names: [String] = []
+    }
+
+    private static func collect(in directory: String, depth: Int, into found: inout Found) {
         guard depth <= 3, let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return }
         for name in names where !name.hasPrefix(".") {
             let path = directory + "/" + name
             if name.hasSuffix(".app") || name.hasSuffix(".appex") {
-                if let id = Bundle(path: path)?.bundleIdentifier { ids.insert(id.lowercased()) }
+                let bundle = Bundle(path: path)
+                if let id = bundle?.bundleIdentifier { found.ids.insert(id.lowercased()) }
+                found.names.append((name as NSString).deletingPathExtension)
+                for key in ["CFBundleName", "CFBundleDisplayName", "CFBundleExecutable"] {
+                    if let value = bundle?.object(forInfoDictionaryKey: key) as? String { found.names.append(value) }
+                }
                 // Helpers and extensions often carry identifiers of their own.
                 for inner in ["Contents/Library/LoginItems", "Contents/PlugIns", "Contents/Helpers", "Contents/Library/Helpers"] {
-                    collect(in: path + "/" + inner, depth: 3, into: &ids)
+                    collect(in: path + "/" + inner, depth: 3, into: &found)
                 }
                 continue
             }
             var info = stat()
             if lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR {
-                collect(in: path, depth: depth + 1, into: &ids)
+                collect(in: path, depth: depth + 1, into: &found)
             }
         }
     }

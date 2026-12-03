@@ -130,15 +130,21 @@ struct FindingDetailPane: View {
         if let reading {
             fields.append(Field(label: "Measured on this Mac", value: reading.observation.summary))
         }
-        if case .leftover(_, let confidence, let modified) = target.origin {
+        if case .leftover(_, let confidence, let modified, let match) = target.origin {
             let age = modified.formatted(.relative(presentation: .named))
             fields.append(Field(label: "Last written", value: "\(age). Nothing has touched it since."))
-            fields.append(Field(
-                label: "How sure",
-                value: confidence == .likely
-                    ? "No app by this maker is installed."
-                    : "Another app by this maker is installed, or it belongs to a command-line tool."
-            ))
+            let sure: String
+            switch (match, confidence) {
+            case (.launchAgent, _):
+                sure = "The program it starts is no longer on this Mac."
+            case (.folderName, _):
+                sure = "Only the folder's name says whose it is, and no installed app goes by that name. Check it is not another app's before removing it."
+            case (.bundleID, .likely):
+                sure = "No app by this maker is installed."
+            case (.bundleID, .possible):
+                sure = "Another app by this maker is installed, or it belongs to a command-line tool."
+            }
+            fields.append(Field(label: "How sure", value: sure))
         }
         if let note = finding.discrepancyNote {
             fields.append(Field(label: "About this figure", value: note))

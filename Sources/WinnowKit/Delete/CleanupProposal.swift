@@ -83,7 +83,7 @@ public struct CleanupProposal: Sendable {
         }
 
         let leftovers = findings.filter { finding in
-            guard case .leftover(_, let confidence, _) = finding.target.origin else { return false }
+            guard case .leftover(_, let confidence, _, _) = finding.target.origin else { return false }
             return confidence == .likely && finding.total.reclaimable > 0
         }
 
