@@ -123,6 +123,7 @@ Trash is part of the click, because that part can't be undone.
 winnow space      # free space, in the three senses macOS means it
 winnow targets    # measure known developer caches and build products
 winnow leftovers  # what removed apps left in ~/Library
+winnow map        # big folders Winnow can't explain; removes nothing
 winnow scan PATH  # total any directory tree
 winnow clean      # preview a clean-up; --apply carries it out
 winnow doctor     # check Spotlight and low free space; changes nothing
@@ -259,6 +260,38 @@ what was on a phone, so Winnow treats it differently from a cache:
 - **Full Disk Access is required to see them.** Without it, the folder can't
   be read and nothing is listed.
 
+## Large folders Winnow can't explain
+
+`winnow map`, or *Large Folders* in the window, walks your home folder and
+subtracts everything Winnow already lists: caches, build products, app
+caches, leftovers and backups. Then it works down from the top and lists the
+most specific folders that still hold more than 1 GB:
+
+```
+  12,69 GB  ~/Library/Application Support/Claude/vm_bundles/claudevm.bundle  Kept by Claude
+   5,97 GB  ~/Pictures/Photos Library.photoslibrary  A Photos library
+   4,32 GB  ~/Library/Application Support/Cursor/User/globalStorage  Kept by Cursor
+   3,33 GB  ~  (the rest of this folder)
+```
+
+- **Nothing here is offered for removal.** Winnow doesn't know what these
+  folders are. They're shown so you can see where the space went, with a
+  button to open each in Finder.
+- **A package is one thing.** A Photos library or an app bundle is listed
+  whole and never opened.
+- **Space spread thin is still shown.** When a folder's big subfolders are
+  listed and what's left in it is still over the threshold, that's listed
+  too, as the rest of the folder.
+- **The hint comes from the path, not the contents.** "Kept by Cursor" means
+  the folder sits in Cursor's support folder.
+- **Cloud folders aren't walked.** Walking `~/Library/CloudStorage` (Google
+  Drive, Dropbox, OneDrive) can make the provider fetch from the network.
+  Folders macOS keeps Winnow out of are counted and named, never shown as zero.
+- **The app needs Full Disk Access for this.** Without it, macOS would ask
+  about Desktop, Documents, Downloads and each app's container one by one.
+  The CLI runs under your terminal's permissions, and can map any folder:
+  `winnow map ~/code --min-gb 0.5`.
+
 ## How the numbers work
 
 Winnow measures and keeps three sizes for every file:
@@ -366,6 +399,7 @@ Sources/
     Delete/         plans, digests, detach-then-delete
     AppCaches/      Chromium and sandboxed app caches found on this Mac
     Backups/        iPhone and iPad backups
+    Map/            the large-folder map
     Leftovers/      finding what removed apps left behind
     Safety/         the never-deleted folders
     Doctor/         read-only Spotlight and free-space checks

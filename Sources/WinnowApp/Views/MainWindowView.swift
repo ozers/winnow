@@ -20,6 +20,8 @@ struct MainWindowView: View {
             List(selection: $navigation.selection) {
                 Label("Overview", systemImage: "internaldrive")
                     .tag(Pane.overview)
+                Label("Large Folders", systemImage: "square.grid.3x3.topleft.filled")
+                    .tag(Pane.map)
 
                 if !survey.lasting.isEmpty {
                     Section("Can be freed") {
@@ -101,6 +103,8 @@ struct MainWindowView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Backdrop())
             }
+        case .map:
+            MapPane(state: state)
         case .overview, nil:
             OverviewPane(state: state)
         }

@@ -6,6 +6,7 @@ import WinnowKit
 /// What the detail window is showing.
 enum Pane: Hashable {
     case overview
+    case map
     case finding(String)
 }
 
@@ -29,6 +30,7 @@ final class AppState {
     let monitor: SpaceMonitor
     let survey: SurveyModel
     let cleanup: CleanupModel
+    let map = MapModel()
     let navigation = Navigation()
 
     private(set) lazy var mainWindow = MainWindowController(state: self)
@@ -71,6 +73,7 @@ final class AppState {
 
     private func fullDiskAccessArrived() {
         survey.refresh()
+        map.accessArrived()
         // An open review was built without the Trash; build it again.
         if case .reviewing = cleanup.phase { cleanup.review() }
     }

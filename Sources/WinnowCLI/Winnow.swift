@@ -16,7 +16,7 @@ struct Winnow: ParsableCommand {
         Only `winnow clean` removes anything, and it previews by default.
         """,
         version: "0.1.0",
-        subcommands: [Space.self, Targets.self, Leftovers.self, Scan.self, Clean.self, Doctor.self],
+        subcommands: [Space.self, Targets.self, Leftovers.self, Map.self, Scan.self, Clean.self, Doctor.self],
         defaultSubcommand: Targets.self
     )
 }

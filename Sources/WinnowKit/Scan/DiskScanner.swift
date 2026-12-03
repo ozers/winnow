@@ -19,13 +19,19 @@ public final class DiskScanner: Sendable {
         /// UI, so a full-disk scan does not hand back a million nodes.
         public var retainDepth: Int
         public var workerCount: Int
+        /// Directories not entered in this scan, on top of the ones no scan
+        /// enters. Each is reported as a gap, so it is visibly unmeasured
+        /// rather than silently zero.
+        public var skipping: [String: String]
 
         public init(
             retainDepth: Int = 3,
-            workerCount: Int = max(2, ProcessInfo.processInfo.activeProcessorCount)
+            workerCount: Int = max(2, ProcessInfo.processInfo.activeProcessorCount),
+            skipping: [String: String] = [:]
         ) {
             self.retainDepth = retainDepth
             self.workerCount = workerCount
+            self.skipping = skipping
         }
     }
 
@@ -56,7 +62,7 @@ public final class DiskScanner: Sendable {
         // worker is mid-directory, about to push its children.
         DispatchQueue.concurrentPerform(iterations: options.workerCount) { _ in
             while let path = state.claim() {
-                self.process(path: path, state: state, progress: progress)
+                self.process(path: path, state: state, skipping: options.skipping, progress: progress)
                 state.release()
             }
         }
@@ -72,6 +78,7 @@ public final class DiskScanner: Sendable {
     private func process(
         path: String,
         state: ScanState,
+        skipping: [String: String] = [:],
         progress: (@Sendable (Progress) -> Void)?
     ) {
         var own = ByteTotal()
@@ -86,6 +93,8 @@ public final class DiskScanner: Sendable {
                 case .directory:
                     if ProtectedPaths.isTraversalBlocked(childPath) {
                         state.addGap(Gap(path: childPath, reason: .excluded("mount point or synthetic tree")))
+                    } else if let why = skipping[childPath] {
+                        state.addGap(Gap(path: childPath, reason: .excluded(why)))
                     } else {
                         children.append(childPath)
                     }
