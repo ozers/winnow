@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `winnow doctor` is short by default: one line per finding, one `fix:` line per command; `--explain` brings back the reasons and what each command does
+- `winnow targets` puts each refill reading and each tool-only item on one line, leaves out places where nothing came back unless `--explain` is given, and says the rest in fewer words; so does `winnow space`
+
 ## 0.1.0 — 2026-12-04
 
 First public version.

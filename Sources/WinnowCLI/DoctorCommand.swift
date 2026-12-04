@@ -9,10 +9,13 @@ struct Doctor: ParsableCommand {
         abstract: "Checks free space, Spotlight, background items and project files in your home folder. Reads only; changes nothing.",
         discussion: """
         Anything that would change the system — rebuilding an index, thinning \
-        snapshots — is printed as the command to run, with what it does and \
-        whether it asks for an administrator password. Winnow does not run it.
+        snapshots — is printed as the command to run. Winnow does not run it. \
+        Add --explain for why each finding matters and what each command does.
         """
     )
+
+    @Flag(name: .long, help: "Say why each finding matters and what each command does.")
+    var explain = false
 
     @Option(name: .long, help: "Free space below this many gigabytes counts as low.")
     var lowGB: Int = LowSpacePolicy.defaultLowGB
@@ -47,6 +50,9 @@ struct Doctor: ParsableCommand {
         print("")
         printHomeProjects(homeProjects)
         print("")
+        if !explain {
+            print(Format.styled("Winnow only reads; the fixes are yours to run. Why, and what each does: winnow doctor --explain", Format.dim))
+        }
     }
 
     // MARK: Background items
@@ -72,10 +78,12 @@ struct Doctor: ParsableCommand {
                 print("    \(item.label)  \(Format.styled("(" + (item.isDaemon ? "daemon" : "agent") + ")", Format.dim))")
                 print(Format.styled("      \(item.program)", Format.dim))
             }
-            printWrapped(
-                "These belong to the system, so removing them needs an administrator. launchd tries them at every start and logs the failure; they take no real space.",
-                bullet: "  ", indent: "  ", dim: true
-            )
+            if explain {
+                printWrapped(
+                    "These belong to the system, so removing them needs an administrator. launchd tries them at every start and logs the failure; they take no real space.",
+                    bullet: "  ", indent: "  ", dim: true
+                )
+            }
             printRemedies(system.flatMap(LaunchItems.remedies(for:)))
         }
     }
@@ -105,7 +113,7 @@ struct Doctor: ParsableCommand {
                     print(Format.styled("      depends on \(shown)\(more)", Format.dim))
                 }
             }
-            printWrapped(group.ecosystem.hazard, bullet: "    ", indent: "    ", dim: true)
+            printWrapped(explain ? group.ecosystem.hazard : group.ecosystem.summary + ".", bullet: "    ", indent: "    ", dim: true)
             printRemedies(group.remedies, indent: "    ")
         }
     }
@@ -124,9 +132,11 @@ struct Doctor: ParsableCommand {
         let space = report.space
         print("  \(Format.padLeft(Format.bytes(space.strictlyFree), 10))  free right now on \(space.volumeName)")
         if space.purgeable > 0 {
-            print("  \(Format.padLeft(Format.bytes(space.purgeable), 10))  more is purgeable — macOS releases it when it decides to, not on request")
+            print("  \(Format.padLeft(Format.bytes(space.purgeable), 10))  more is purgeable\(explain ? " — macOS releases it when it decides to, not on request" : "")")
         }
-        print(Format.styled("  Low below \(lowGB) GB, critical below \(criticalGB) GB. Those lines are Winnow's, not Apple's.", Format.dim))
+        if explain {
+            print(Format.styled("  Low below \(lowGB) GB, critical below \(criticalGB) GB. Those lines are Winnow's, not Apple's.", Format.dim))
+        }
 
         print("")
         if let swap = report.swap {
@@ -144,14 +154,14 @@ struct Doctor: ParsableCommand {
         if let updates = report.stagedUpdates {
             let size = Format.bytes(updates.bytes) + (updates.isFloor ? "+" : "")
             print("  \(Format.padLeft(size, 10))  macOS update downloads in \(SpaceDoctor.updatesFolder)\(updates.isFloor ? " (some unreadable; a floor)" : "")")
-            if updates.bytes > 0 {
+            if updates.bytes > 0 && explain {
                 print(Format.styled("              Software Update manages these. Winnow leaves them alone.", Format.dim))
             }
         } else {
             print("  \(Format.padLeft("unknown", 10))  macOS update downloads — \(SpaceDoctor.updatesFolder) could not be read")
         }
 
-        if !report.risks.isEmpty {
+        if explain && !report.risks.isEmpty {
             print("")
             print("  What this much free space puts at risk:")
             for risk in report.risks {
@@ -178,7 +188,7 @@ struct Doctor: ParsableCommand {
                 verdict += Format.styled(" — found \"\(item)\"", Format.dim)
             }
             print("  \(Format.pad(label, 34)) \(verdict)")
-            if volume.verdict != .working && volume.verdict != .expected {
+            if explain && volume.verdict != .working && volume.verdict != .expected {
                 printWrapped(volume.explanation, bullet: "    ", indent: "    ", dim: true)
             }
             if volume.verdict == .off && !volume.holdsHome {
@@ -193,7 +203,7 @@ struct Doctor: ParsableCommand {
         }
 
         let troubled = report.volumes.contains { $0.verdict == .off || $0.verdict == .incomplete }
-        if troubled {
+        if explain && troubled {
             print("")
             printWrapped(
                 "Winnow's clean-ups do not reach the Spotlight index. ~/Library/Caches/com.apple.Spotlight holds a small model cache that macOS rebuilds by itself; the index lives in .Spotlight-V100 on each volume and in ~/Library/Metadata/CoreSpotlight, both outside every catalog target.",
@@ -216,12 +226,22 @@ struct Doctor: ParsableCommand {
 
     private func printRemedies(_ remedies: [Remedy], indent: String = "  ") {
         guard !remedies.isEmpty else { return }
+        guard explain else {
+            // One line each, right under what they fix.
+            for remedy in remedies {
+                let admin = remedy.needsAdmin ? Format.styled("  (admin)", Format.dim) : ""
+                print("\(indent)fix: \(Format.styled(remedy.command, Format.bold))\(admin)")
+            }
+            return
+        }
         print("")
-        print("\(indent)Winnow does not run these. To do it yourself:")
+        print("\(indent)To fix it yourself (Winnow does not run these):")
         for remedy in remedies {
-            print("\(indent)  \(Format.styled(remedy.command, Format.bold))")
-            let admin = remedy.needsAdmin ? " (asks for an administrator password)" : ""
-            printWrapped(remedy.why + admin, bullet: "\(indent)    ", indent: "\(indent)    ", dim: true)
+            let admin = remedy.needsAdmin ? Format.styled("  (admin)", Format.dim) : ""
+            print("\(indent)  \(Format.styled(remedy.command, Format.bold))\(admin)")
+            if explain {
+                printWrapped(remedy.why, bullet: "\(indent)    ", indent: "\(indent)    ", dim: true)
+            }
         }
     }
 

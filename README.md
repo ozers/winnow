@@ -147,13 +147,12 @@ winnow doctor     # check Spotlight, free space, background items, home folder; 
   1,08 GB  [safe]    Application caches
     557 MB [rebuild] Puppeteer browser builds
 
-21,59 GB would be freed immediately across 11 items.
+21,59 GB would be freed, and stay freed, across 11 items.
 
 Only their own tools can clear these safely:
-  Unused Docker images, containers and build cache
-    restore with: docker system prune
+  Unused Docker images, containers and build cache  docker system prune
 
-13 location(s) could not be read, so the total above is a floor.
+13 locations could not be read, so the total is a floor. Full Disk Access lets Winnow see them.
 ```
 
 `winnow targets --explain` adds, for each item, the tool that made it, what
@@ -416,9 +415,12 @@ scans compare against that record, in
 
 ```
 Since your last clean-up, measured on this Mac:
-  Application logs
-    nothing back 3 minutes after the last clean-up
+  Dart package cache            91% back after 4 days
+  Swift Package Manager cache   7,3 MB built up after 44 hours
 ```
+
+Places where nothing came back are left out; `--explain` lists them too, with
+the full reading.
 
 It reports what it saw and when, never a rate. A Mac that slept through the
 interval refilled nothing while it was asleep.
@@ -429,7 +431,9 @@ interval refilled nothing while it was asleep.
 winnow doctor
 ```
 
-Checks four things, without root, and changes nothing. The app's
+Checks four things, without root, and changes nothing. Each finding gets one
+line and each fix a `fix:` line with the command to run; `--explain` adds why
+it matters and what each command does. The app's
 **Checkup** pane runs the same checks when you open it, with a copy button
 beside each command:
 

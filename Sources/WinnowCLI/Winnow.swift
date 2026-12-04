@@ -41,17 +41,14 @@ struct Space: ParsableCommand {
 
         if space.purgeable > 0 {
             print("")
-            print("  \(Format.bytes(space.purgeable)) of that is purgeable — snapshots and evictable")
-            print("  iCloud files that macOS will release when it needs to. Deleting")
-            print("  your own files does not reduce it.")
+            print("  \(Format.bytes(space.purgeable)) of that is purgeable: snapshots and iCloud files")
+            print("  macOS releases when it needs room, not when you delete things.")
         }
         if space.isAPFS && !space.tracksClones {
+            // Why: two clones in one folder each report zero, though
+            // deleting both frees their shared data.
             print("")
-            print("  This volume does not have clone tracking active, so Winnow")
-            print("  cannot tell which files are clones of each other. Per-file")
-            print("  reclaim figures are still exact; directory totals are a")
-            print("  floor, because two clones inside one folder each report")
-            print("  zero even though deleting both would free the shared data.")
+            print("  Clone tracking is off on this volume, so folder totals are a floor.")
         }
     }
 }
@@ -123,8 +120,7 @@ struct Targets: ParsableCommand {
             if totals.returning > 0 {
                 let one = totals.returningCount == 1
                 let subject = one ? "1 item that refills" : "\(totals.returningCount) items that refill"
-                print(Format.styled("\(Format.bytes(totals.returning)) more sits in \(subject) within minutes. Listed,", Format.dim))
-                print(Format.styled("not counted, and left out of a bulk clean-up: clearing them is not a gain.", Format.dim))
+                print(Format.styled("\(Format.bytes(totals.returning)) more sits in \(subject) within minutes; listed, not counted.", Format.dim))
             }
         }
 
@@ -133,7 +129,15 @@ struct Targets: ParsableCommand {
         if !advisory.isEmpty {
             print("")
             print(Format.styled("Only their own tools can clear these safely:", Format.bold))
+            let width = min(34, advisory.map(\.target.title.count).max() ?? 0)
             for finding in advisory {
+                guard explain else {
+                    // The command, or when there is none the advice, which
+                    // names the tool's own way.
+                    let how = finding.target.cleanupCommand ?? finding.target.regeneration.advice
+                    print("  \(Format.pad(finding.target.title, width))  \(Format.styled(how, Format.dim))")
+                    continue
+                }
                 print("  \(finding.target.title)")
                 if let command = finding.target.cleanupCommand {
                     print("    \(command)")
@@ -147,8 +151,8 @@ struct Targets: ParsableCommand {
             .map(\.path))
         if !permissionGaps.isEmpty {
             print("")
-            print("\(permissionGaps.count) location(s) could not be read, so the total above is a floor.")
-            print("Grant Full Disk Access in System Settings → Privacy & Security to see them.")
+            let count = permissionGaps.count
+            print("\(count) location\(count == 1 ? "" : "s") could not be read, so the total is a floor. Full Disk Access lets Winnow see \(count == 1 ? "it" : "them").")
         }
     }
 }
@@ -165,11 +169,21 @@ extension Targets {
         let readings = findings.compactMap { finding in
             ledger.observation(for: finding).map { (finding, $0) }
         }
-        guard !readings.isEmpty else { return }
+        // Without --explain, only what came back: a row of "nothing back"
+        // says nothing worth a line.
+        let shown = readings
+            .filter { explain || $0.1.returned > 0 }
+            .sorted(by: { $0.1.fraction > $1.1.fraction })
+        guard !shown.isEmpty else { return }
 
         print("")
         print(Format.styled("Since your last clean-up, measured on this Mac:", Format.bold))
-        for (finding, reading) in readings.sorted(by: { $0.1.fraction > $1.1.fraction }) {
+        let width = min(36, shown.map(\.0.target.title.count).max() ?? 0)
+        for (finding, reading) in shown {
+            guard explain else {
+                print("  \(Format.pad(finding.target.title, width))  \(Format.styled(reading.shortSummary, Format.dim))")
+                continue
+            }
             print("  \(finding.target.title)")
             print("    \(Format.styled(reading.summary, Format.dim))")
         }
