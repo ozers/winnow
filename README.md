@@ -66,10 +66,18 @@ honest one.
 
 ## Install
 
-Requires **macOS 14** or later and Swift 6 (Xcode 16 or later). Building the
-app needs the macOS 26 SDK, which comes with Xcode 26.
+Requires **macOS 14** or later, on Apple silicon or Intel.
 
-**The menu bar app:**
+**Download:** the [latest release](https://github.com/ozers/winnow/releases/latest)
+has `Winnow-<version>.zip` (the menu bar app) and `winnow-cli-<version>.zip`
+(the command-line tool), both signed with a Developer ID and notarized by
+Apple. Unzip the app into `/Applications`; put `winnow` somewhere on your
+`PATH`.
+
+**From source** needs Swift 6 (Xcode 16 or later); the app needs the macOS 26
+SDK, which comes with Xcode 26.
+
+The menu bar app:
 
 ```bash
 git clone https://github.com/ozers/winnow
@@ -77,7 +85,7 @@ cd winnow
 Scripts/bundle.sh --open
 ```
 
-**The CLI:**
+The CLI:
 
 ```bash
 swift build -c release
@@ -450,8 +458,8 @@ beside each command:
 
 It can't be. The App Sandbox doesn't allow reading `~/Library`, `~/.gradle` or
 `~/.pub-cache`, or running `xcrun`, `docker` or `flutter`. Granting Full Disk
-Access to a sandboxed app doesn't change that. Winnow will ship as a signed,
-notarized download.
+Access to a sandboxed app doesn't change that. It ships as a signed,
+notarized download instead.
 
 ## Project layout
 

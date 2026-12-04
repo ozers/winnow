@@ -37,6 +37,17 @@ WINNOW_SNAPSHOT_DIR=/tmp/snaps .build/debug/WinnowApp
 
 Look at the pictures before calling a UI change done.
 
+`WINNOW_SNAPSHOT_DEMO=1` draws them with invented figures instead; that is
+how the README's screenshots are made.
+
+## Releasing
+
+`Scripts/release.sh` builds a universal app and CLI, signs them with a
+Developer ID, notarizes them and writes the zips and their checksums to
+`dist/release/`. The notary credentials come from the environment; the top
+of the script says which variables. Then tag the commit and attach the zips
+to a GitHub release.
+
 ## Pull requests
 
 - Keep each one to a single change, with a test when it touches WinnowKit.
