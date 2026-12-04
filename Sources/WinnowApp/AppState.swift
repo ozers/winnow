@@ -114,7 +114,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     func makeWindowIfNeeded() -> NSWindow {
         if let window { return window }
 
-        let host = NSHostingController(rootView: MainWindowView(state: state))
+        let host = NSHostingController(rootView: MainWindowView(state: state)
+            // The snapshot harness cannot make its offscreen window active,
+            // and an inactive window draws its buttons greyed out.
+            .modifier(SnapshotActiveState())
+        )
         // Lets the SwiftUI toolbar and title reach the window they are in.
         host.sceneBridgingOptions = [.toolbars, .title]
 

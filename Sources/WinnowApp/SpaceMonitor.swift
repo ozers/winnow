@@ -45,6 +45,13 @@ final class SpaceMonitor {
         }
     }
 
+    /// Shows a fixed reading instead of the volume's. Only the snapshot
+    /// harness's demo mode calls this.
+    func show(_ fixed: VolumeSpace) {
+        space = fixed
+        failure = nil
+    }
+
     /// Drives ``refresh()`` until the surrounding view goes away.
     func monitor(interval: Duration = .seconds(10)) async {
         while !Task.isCancelled {

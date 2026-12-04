@@ -242,19 +242,37 @@ struct CleanupSheet: View {
         }
     }
 
+    /// Lines this many and no more: a clean-up that went wrong everywhere
+    /// would otherwise print one line per folder, taller than any screen.
+    private static let detailLimit = 6
+
+    private func detailLines(_ result: CleanupResult) -> [String] {
+        let partial = result.partial.map { outcome in
+            // Counted, never weighed, when macOS would not open them:
+            // calling them zero is the one thing this tool must not do.
+            let unknown = outcome.unmeasuredSkipped.count == outcome.skipped.count
+            return "\(abbreviated(outcome.path)): \(outcome.skipped.count) \(outcome.skipped.count == 1 ? "entry" : "entries") stayed\(unknown ? ", size unknown" : outcome.skippedBytes > 0 ? ", holding \(ByteFormat.string(outcome.skippedBytes))" : "")"
+        }
+        let refused = result.refused.compactMap { outcome -> String? in
+            guard case .refused(let reason) = outcome.result else { return nil }
+            return "\(abbreviated(outcome.path)): \(reason.explanation)"
+        }
+        return partial + refused
+    }
+
     @ViewBuilder
     private func details(_ result: CleanupResult) -> some View {
+        let lines = detailLines(result)
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(result.partial, id: \.path) { outcome in
-                // Counted, never weighed, when macOS would not open them:
-                // calling them zero is the one thing this tool must not do.
-                let unknown = outcome.unmeasuredSkipped.count == outcome.skipped.count
-                Text("\(abbreviated(outcome.path)): \(outcome.skipped.count) \(outcome.skipped.count == 1 ? "entry" : "entries") stayed\(unknown ? ", size unknown" : outcome.skippedBytes > 0 ? ", holding \(ByteFormat.string(outcome.skippedBytes))" : "")")
+            ForEach(lines.prefix(Self.detailLimit), id: \.self) { line in
+                Text(line)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
             }
-            ForEach(result.refused, id: \.path) { outcome in
-                if case .refused(let reason) = outcome.result {
-                    Text("\(abbreviated(outcome.path)): \(reason.explanation)")
-                }
+            if lines.count > Self.detailLimit {
+                // The full list is in the tooltip; nothing is hidden for good.
+                Text("and \(lines.count - Self.detailLimit) more")
+                    .help(lines.dropFirst(Self.detailLimit).joined(separator: "\n"))
             }
             ForEach(result.leftovers, id: \.self) { leftover in
                 Label(leftover, systemImage: "exclamationmark.triangle")

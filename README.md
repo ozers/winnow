@@ -16,10 +16,8 @@ Free, no account, no telemetry. Nothing leaves your Mac.
 
 </div>
 
-<!--
-  Screenshots go here once they exist, for example:
-  <p align="center"><img src="docs/images/panel.png" width="340"> <img src="docs/images/window.png" width="560"></p>
--->
+<p align="center"><img src="docs/images/panel.png" width="340" alt="The menu bar panel: free space, what one click would clean, and the Clean Up button"> <img src="docs/images/window.png" width="560" alt="The window: free space, what can be freed and what it is made of, with every item in the sidebar"></p>
+<p align="center"><sub>Drawn with invented figures: <code>WINNOW_SNAPSHOT_DEMO=1 WINNOW_SNAPSHOT_DIR=out dist/Winnow.app/Contents/MacOS/Winnow</code></sub></p>
 
 ---
 

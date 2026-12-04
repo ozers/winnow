@@ -17,6 +17,9 @@ import WinnowKit
 /// window is built, laid out without being shown, and asked to draw itself.
 ///
 /// Triggered by `WINNOW_SNAPSHOT_DIR`, checked before the scene is built.
+/// With `WINNOW_SNAPSHOT_DEMO` set as well, every figure and item is invented
+/// (see ``demoFindings()``): that is the mode for the README's pictures,
+/// which must not show what is on the Mac that drew them.
 @MainActor
 enum AppSnapshots {
 
@@ -24,18 +27,30 @@ enum AppSnapshots {
     /// harness flips it to draw the expanded layouts.
     static var expandsMore = false
 
+    /// Whether views are told their window is active whatever it really is.
+    /// The harness cannot activate the app (macOS no longer lets a process
+    /// take focus unasked), and inactive controls read as disabled.
+    static var drawsActive = false
+
     static func write(to directory: String) {
+        drawsActive = true
         let base = URL(fileURLWithPath: directory, isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
 
         // Real findings, so the snapshot shows the titles and sizes a user
-        // would actually see rather than invented ones.
-        let findings = TargetSurvey().run(targets: Catalog.onThisMac())
-        let readings = RefillReading.all(in: findings, ledger: RefillLedger.load())
+        // would actually see rather than invented ones; in demo mode, the
+        // opposite on purpose.
+        let demo = ProcessInfo.processInfo.environment["WINNOW_SNAPSHOT_DEMO"] != nil
+        let findings = demo ? demoFindings() : TargetSurvey().run(targets: Catalog.onThisMac())
+        let readings = demo ? [] : RefillReading.all(in: findings, ledger: RefillLedger.load())
 
         func state(cleanup: CleanupModel = CleanupModel()) -> AppState {
             let monitor = SpaceMonitor()
-            monitor.refresh()
+            if demo, let space = demoSpace() {
+                monitor.show(space)
+            } else {
+                monitor.refresh()
+            }
             return AppState(
                 monitor: monitor,
                 survey: SurveyModel(findings: findings, refillReadings: readings, finishedAt: .now),
@@ -109,7 +124,7 @@ enum AppSnapshots {
         // A dry run produces a real report shape with nothing removed, which is
         // the honest way to see this layout without deleting to see it.
         let plan = proposal.plans(enabling: [.caches]).toTrash
-        if let report = try? DeletionEngine().execute(plan: plan, approving: plan.digest, dryRun: true) {
+        if let report = try? DeletionEngine(catalog: Catalog.onThisMac()).execute(plan: plan, approving: plan.digest, dryRun: true) {
             phases.append(("cleanup-finished-dryrun", .finished(CleanupResult(trashed: report, emptied: nil)), defaults))
         }
         for (name, phase, enabled) in phases {
@@ -156,6 +171,54 @@ enum AppSnapshots {
         expandsMore = false
 
         FileHandle.standardError.write(Data("snapshots written to \(base.path)\n".utf8))
+    }
+
+    // MARK: - Demo data
+
+    /// Catalog entries every developer's Mac has, at sizes made up for the
+    /// picture. Nothing is read from disk: the paths are the catalog's own,
+    /// unexpanded beyond `~`.
+    private static func demoFindings() -> [Finding] {
+        let sizes: [(String, Int64)] = [
+            ("xcode.derived-data", 18_400_000_000),
+            ("xcode.device-support", 7_900_000_000),
+            ("simulator.devices", 6_200_000_000),
+            ("npm.cache", 3_600_000_000),
+            ("gradle.caches", 2_900_000_000),
+            ("trash", 2_300_000_000),
+            ("homebrew.cache", 1_700_000_000),
+            ("swiftpm.cache", 1_200_000_000),
+            ("pip.cache", 840_000_000),
+            ("browser.caches", 610_000_000),
+        ]
+        return sizes.compactMap { key, bytes -> Finding? in
+            guard let target = Catalog.target(forKey: key), let path = target.paths.first else { return nil }
+            // Measured with no paths, so nothing on this Mac is opened; the
+            // real target goes back in afterwards.
+            var empty = target
+            empty.paths = []
+            var finding = TargetSurvey().measure(empty, among: [])
+            finding.target = target
+            var size = ByteTotal()
+            size.reclaimable = bytes
+            size.allocated = bytes
+            size.logical = bytes
+            finding.located = [(ProtectedPaths.expand(path), size)]
+            finding.gaps = []
+            return finding
+        }
+        .sorted { $0.total.reclaimable > $1.total.reclaimable }
+    }
+
+    /// A 500 GB disk with room to spare. The volume is asked only so the
+    /// value can be built; every figure in it is then replaced.
+    private static func demoSpace() -> VolumeSpace? {
+        guard var space = try? VolumeSpace.of(path: "/") else { return nil }
+        space.volumeName = "Macintosh HD"
+        space.total = 494_380_000_000
+        space.strictlyFree = 61_200_000_000
+        space.availableForImportantUsage = 64_900_000_000
+        return space
     }
 
     private static func name(_ scheme: ColorScheme) -> String {
@@ -215,6 +278,7 @@ enum AppSnapshots {
                 // The menu bar window clips its content to a rounded panel;
                 // this stands in for that shape.
                 content
+                    .environment(\.controlActiveState, .key)
                     .clipShape(.rect(cornerRadius: 22))
                     .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
                     .padding(28)
@@ -277,7 +341,7 @@ enum AppSnapshots {
 
         let window = state.mainWindow.makeWindowIfNeeded()
         window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
-        // Far off any screen, and never made key: the window has to exist and
+        // Far off any screen: the window has to exist and
         // lay itself out, not be seen.
         let clamped = NSSize(
             width: max(size.width, window.minSize.width),
@@ -321,3 +385,15 @@ enum AppSnapshots {
     }
 }
 
+
+
+/// Tells the window's views they are in the key window, for the harness only.
+struct SnapshotActiveState: ViewModifier {
+    func body(content: Content) -> some View {
+        if AppSnapshots.drawsActive {
+            content.environment(\.controlActiveState, .key)
+        } else {
+            content
+        }
+    }
+}

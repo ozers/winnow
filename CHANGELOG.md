@@ -25,6 +25,8 @@ First public version.
 - An item's details no longer repeat themselves: how it comes back and whether it refills are the tiles, with the full sentence on hover; More… keeps what deleting it means and, for leftovers, how sure Winnow is
 - The overview is shorter: the breakdown names the three largest items and counts the rest, "Since your last clean-up" is one line per place, and the notes under More… are a sentence each
 - Large Folders is a plain sorted list: no bar under each folder or under the total, no repeated "over 1 GB" heading
+- After a clean-up, what stayed behind is listed six lines at most, the rest counted with the full list on hover
+- README screenshots, drawn by the snapshot harness's new demo mode (`WINNOW_SNAPSHOT_DEMO`) from invented figures, so nothing from the Mac that drew them is shown
 - The doctor reports each volume once (`mdutil` lists the data volume twice on macOS 26)
 - A target that is a single file (a launch agent, a `.binarycookies` file) is measured instead of read as zero
 - Checkup pane in the window: `winnow doctor`'s checks (free space, Spotlight, background items, home-folder project files) as one line each, problems first; reasons and the commands to copy fold out, none are run
