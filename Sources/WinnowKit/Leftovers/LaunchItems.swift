@@ -32,6 +32,9 @@ public enum LaunchItems {
         /// The program launchd would start.
         public var program: String
         public var modified: Date
+        /// Whether launchd holds it now. Nil when not asked, or no clear
+        /// answer. An item that is switched off stays on disk, not loaded.
+        public var isLoaded: Bool? = nil
         /// True for a daemon, which launchd runs as root in the system domain.
         public var isDaemon: Bool {
             plist.hasPrefix("/Library/LaunchDaemons/")
@@ -46,8 +49,23 @@ public enum LaunchItems {
     }
 
     /// Orphaned items in the system folders, for the doctor.
-    public static func currentSystemOrphans() -> [Item] {
-        systemFolders.flatMap { orphans(in: $0) }
+    public static func currentSystemOrphans(runner: some CommandRunner = SystemCommandRunner()) -> [Item] {
+        systemFolders.flatMap { orphans(in: $0) }.map { item in
+            var item = item
+            item.isLoaded = isLoaded(item, runner: runner)
+            return item
+        }
+    }
+
+    /// Asks launchd, which answers without an administrator. Only its own
+    /// "could not find service" counts as not loaded.
+    static func isLoaded(_ item: Item, runner: some CommandRunner) -> Bool? {
+        let domain = item.isDaemon ? "system" : "gui/\(getuid())"
+        switch runner.run("/bin/launchctl", ["print", "\(domain)/\(item.label)"], timeout: 5) {
+        case .finished(status: 0, stdout: _): return true
+        case .finished(status: 113, stdout: _): return false
+        default: return nil
+        }
     }
 
     // MARK: - The rule
@@ -117,15 +135,47 @@ public enum LaunchItems {
     }
 
     /// What to run to remove a system item. Winnow never runs it.
+    ///
+    /// Stopping an item launchd does not hold prints "Boot-out failed", which
+    /// reads as if the removal went wrong, so that half is left out then.
     public static func remedies(for item: Item) -> [Remedy] {
-        let domain = item.isDaemon ? "system" : "gui/$(id -u)"
-        let quoted = "'" + item.plist.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        return [
-            Remedy(
-                command: "sudo launchctl bootout \(domain)/\(item.label); sudo rm \(quoted)",
-                why: "Stops launchd trying to start \(item.program), which is gone, and removes the item. The first half fails harmlessly if it is not loaded.",
+        let remove = "sudo rm \(quoted(item.plist))"
+        if item.isLoaded == false {
+            return [Remedy(
+                command: remove,
+                why: "Removes the item, so launchd cannot try to start \(item.program), which is gone. It is not loaded now, so there is nothing to stop.",
                 needsAdmin: true
-            ),
-        ]
+            )]
+        }
+        let domain = item.isDaemon ? "system" : "gui/$(id -u)"
+        return [Remedy(
+            command: "sudo launchctl bootout \(domain)/\(quotedIfNeeded(item.label)); \(remove)",
+            why: "Stops launchd trying to start \(item.program), which is gone, and removes the item."
+                + (item.isLoaded == nil ? " If the first half says \"No such process\", it was not loaded; the item is removed all the same." : ""),
+            needsAdmin: true
+        )]
+    }
+
+    /// Why these are worth removing, without claiming launchd is trying to
+    /// start something it does not hold.
+    public static func explanation(for items: [Item]) -> String {
+        let removal = "They take no space; removing them needs an administrator."
+        let idle = items.filter { $0.isLoaded == false }.count
+        if idle == 0 { return "launchd tries to start them, and cannot. " + removal }
+        if idle == items.count { return "None is loaded now, so nothing is being tried. " + removal }
+        return "\(idle) of \(items.count) \(idle == 1 ? "is" : "are") not loaded now. " + removal
+    }
+
+    private static func quoted(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// The label comes out of a file an app wrote, and this is pasted after
+    /// `sudo`: anything but a plain identifier is quoted.
+    private static func quotedIfNeeded(_ label: String) -> String {
+        let plain = label.unicodeScalars.allSatisfy {
+            $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "._-".unicodeScalars.contains($0))
+        }
+        return plain ? label : quoted(label)
     }
 }

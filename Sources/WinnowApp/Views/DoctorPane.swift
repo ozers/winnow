@@ -200,7 +200,7 @@ private struct Check: Identifiable {
                 status: .warning,
                 title: "\(system.count) system item\(system.count == 1 ? "" : "s") start\(system.count == 1 ? "s" : "") a missing program",
                 subtitle: system.map(\.label).joined(separator: ", "),
-                explanation: "launchd retries them at every start. They take no space; removing them needs an administrator.",
+                explanation: LaunchItems.explanation(for: system),
                 items: items(system),
                 remedies: system.flatMap(LaunchItems.remedies(for:))
             ))

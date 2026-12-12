@@ -80,7 +80,7 @@ struct Doctor: ParsableCommand {
             }
             if explain {
                 printWrapped(
-                    "These belong to the system, so removing them needs an administrator. launchd tries them at every start and logs the failure; they take no real space.",
+                    LaunchItems.explanation(for: system),
                     bullet: "  ", indent: "  ", dim: true
                 )
             }

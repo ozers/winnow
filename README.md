@@ -449,9 +449,9 @@ beside each command:
   and what's taking room that isn't yours to clean: swap, local Time Machine
   snapshots, staged updates.
 - **Background items whose program is gone.** Launch agents and daemons in
-  `/Library` that start a program no longer on the Mac, with the
-  `launchctl bootout` and `rm` to run (as an administrator) if you want them
-  gone. Yours in `~/Library/LaunchAgents` are listed with the leftovers.
+  `/Library` that start a program no longer on the Mac, with the `rm` to run
+  (as an administrator) if you want them gone, after a `launchctl bootout`
+  only when launchd has the item loaded. Yours in `~/Library/LaunchAgents` are listed with the leftovers.
 - **Project files in your home folder.** A `package.json`, `node_modules`,
   lockfile, Python virtual environment or `Podfile` directly in `~` is
   usually a command run before `cd`-ing into the project. It matters beyond

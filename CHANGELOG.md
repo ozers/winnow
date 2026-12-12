@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Checkup and `winnow doctor` ask launchd whether a system item is loaded, and leave `launchctl bootout` out of the command when it isn't: it failed with "Boot-out failed: 3: No such process" although the removal had worked. They also no longer say launchd keeps retrying an item it doesn't hold
 - Return no longer confirms a clean-up; only a click on the button does, as in the single-item question
 - Clean Up says how far it has got: the item being measured with a progress bar, then the space the disk has given back so far
 - The clean-up's result shows the disk before and after, with what came back in green, and the largest items that went

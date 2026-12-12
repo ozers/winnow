@@ -92,4 +92,50 @@ import Testing
         #expect(!agent.isDaemon)
         #expect(LaunchItems.remedies(for: agent).first?.command == "sudo launchctl bootout gui/$(id -u)/org.y; sudo rm '/Library/LaunchAgents/it'\\''s.plist'")
     }
+
+    @Test("an item that is not loaded gets no command to stop it")
+    func notLoaded() {
+        var item = LaunchItems.Item(plist: "/Library/LaunchDaemons/org.x.helper.plist", label: "org.x.helper", program: "/gone", modified: .now)
+        item.isLoaded = false
+        #expect(LaunchItems.remedies(for: item).map(\.command) == ["sudo rm '/Library/LaunchDaemons/org.x.helper.plist'"])
+        #expect(!LaunchItems.explanation(for: [item]).contains("tries"))
+
+        var loaded = item
+        loaded.isLoaded = true
+        #expect(LaunchItems.remedies(for: loaded).first?.command.hasPrefix("sudo launchctl bootout system/org.x.helper; sudo rm") == true)
+        #expect(LaunchItems.explanation(for: [loaded]).contains("tries"))
+        #expect(LaunchItems.explanation(for: [item, loaded]).hasPrefix("1 of 2 is not loaded"))
+    }
+
+    @Test("only launchd's own not-found counts as not loaded")
+    func askingLaunchd() {
+        let daemon = LaunchItems.Item(plist: "/Library/LaunchDaemons/a.plist", label: "org.a", program: "/gone", modified: .now)
+        let agent = LaunchItems.Item(plist: "/Library/LaunchAgents/a.plist", label: "org.a", program: "/gone", modified: .now)
+        func ask(_ item: LaunchItems.Item, _ outcome: CommandOutcome, at target: String) -> Bool? {
+            LaunchItems.isLoaded(item, runner: Launchctl(target: target, outcome: outcome))
+        }
+        #expect(ask(daemon, .finished(status: 0, stdout: ""), at: "system/org.a") == true)
+        #expect(ask(daemon, .finished(status: 113, stdout: ""), at: "system/org.a") == false)
+        #expect(ask(agent, .finished(status: 113, stdout: ""), at: "gui/\(getuid())/org.a") == false)
+        #expect(ask(daemon, .finished(status: 1, stdout: ""), at: "system/org.a") == nil)
+        #expect(ask(daemon, .timedOut, at: "system/org.a") == nil)
+        // The real launchd, about something that cannot exist.
+        let made = LaunchItems.Item(plist: "/Library/LaunchDaemons/a.plist", label: "winnow.test." + UUID().uuidString, program: "/gone", modified: .now)
+        #expect(LaunchItems.isLoaded(made, runner: SystemCommandRunner()) == false)
+    }
+
+    @Test("a label that is not a plain identifier is quoted")
+    func hostileLabel() {
+        let item = LaunchItems.Item(plist: "/Library/LaunchDaemons/a.plist", label: "x; touch /tmp/y", program: "/gone", modified: .now)
+        #expect(LaunchItems.remedies(for: item).first?.command == "sudo launchctl bootout system/'x; touch /tmp/y'; sudo rm '/Library/LaunchDaemons/a.plist'")
+    }
+}
+
+/// Answers for one launchd target; any other question is a failure to launch.
+private struct Launchctl: CommandRunner {
+    var target: String
+    var outcome: CommandOutcome
+    func run(_ executable: String, _ arguments: [String], timeout: TimeInterval) -> CommandOutcome {
+        executable == "/bin/launchctl" && arguments == ["print", target] ? outcome : .failedToLaunch("unexpected \(arguments)")
+    }
 }
