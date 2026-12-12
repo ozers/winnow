@@ -137,9 +137,10 @@ struct CleanupSheet: View {
                     .keyboardShortcut(.cancelAction)
                 // The label says the irreversible half out loud whenever it
                 // is part of what the click does.
+                // Return does not press it: a sheet that comes forward while
+                // someone is typing would take that Return as a yes.
                 Button(emptiesTrash ? "Clean Up & Empty Trash" : "Clean Up", action: cleanup.apply)
                     .primaryActionStyle()
-                    .keyboardShortcut(.defaultAction)
                     .disabled(plans.isEmpty)
             }
         }

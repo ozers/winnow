@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Return no longer confirms a clean-up; only a click on the button does, as in the single-item question
 - Clean Up says how far it has got: the item being measured with a progress bar, then the space the disk has given back so far
 - The clean-up's result shows the disk before and after, with what came back in green, and the largest items that went
 - Clean Up sheet: what removing an *Only if you say so* item means is behind an info button instead of unfolding under the row, so switching items on no longer pushes the buttons off the screen
