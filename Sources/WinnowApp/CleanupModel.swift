@@ -8,6 +8,9 @@ struct CleanupResult: Sendable {
     var trashed: DeletionReport?
     /// The Trash, emptied.
     var emptied: DeletionReport?
+    /// What to call each item, by catalog key. Taken from the review, since
+    /// half of these are found rather than written down.
+    var titles: [String: String] = [:]
 
     var reports: [DeletionReport] { [trashed, emptied].compactMap { $0 } }
 
@@ -20,6 +23,31 @@ struct CleanupResult: Sendable {
     var observedFreed: Int64? {
         guard let before = reports.first?.spaceBefore, let after = reports.last?.spaceAfter else { return nil }
         return after.strictlyFree - before.strictlyFree
+    }
+
+    var spaceBefore: VolumeSpace? { reports.first?.spaceBefore }
+    var spaceAfter: VolumeSpace? { reports.last?.spaceAfter }
+
+    struct Item: Identifiable {
+        let id: String
+        let title: String
+        let bytes: Int64
+    }
+
+    /// What was removed, one line per item, largest first. Measured sizes, so
+    /// they add up to the plan rather than to ``observedFreed``.
+    var items: [Item] {
+        let bytes = Dictionary(
+            reports.flatMap(\.removed).map { ($0.targetKey, $0.movedBytes) },
+            uniquingKeysWith: +
+        )
+        return bytes
+            .filter { $0.value > 0 }
+            .map { key, bytes in
+                let title = key == Catalog.trashKey ? "Already in the Trash" : titles[key] ?? key
+                return Item(id: key, title: title, bytes: bytes)
+            }
+            .sorted { ($0.bytes, $1.title) > ($1.bytes, $0.title) }
     }
 
     var partial: [RemovalOutcome] { reports.flatMap(\.partial) }
@@ -69,15 +97,46 @@ final class CleanupModel {
     /// every review: these are never on unless someone turned them on.
     private(set) var named: Set<String> = []
 
+    /// How far the measuring before a review has got. `nil` until the list of
+    /// things to measure is known.
+    struct Measuring: Equatable {
+        var title: String
+        var done: Int
+        var total: Int
+
+        var fraction: Double { total > 0 ? Double(done) / Double(total) : 0 }
+    }
+
+    private(set) var measuring: Measuring?
+
+    /// How far a run that empties the Trash has got, read from the volume:
+    /// what is free now against what was free when it began.
+    struct Freeing: Equatable {
+        var freed: Int64
+        var expected: Int64
+
+        /// Never quite full: other things use the disk meanwhile, so reaching
+        /// the planned figure does not mean the run is over.
+        var fraction: Double {
+            expected > 0 ? min(0.98, max(0, Double(freed) / Double(expected))) : 0
+        }
+    }
+
+    private(set) var freeing: Freeing?
+
     /// The phase is settable only at construction, so the snapshot harness
     /// can stand the sheet up in a given state without any production path
     /// gaining a way to fake one.
     init(
         phase: Phase = .idle,
         enabled: Set<CleanupProposal.Group> = CleanupProposal.defaultGroups,
-        named: Set<String> = []
+        named: Set<String> = [],
+        measuring: Measuring? = nil,
+        freeing: Freeing? = nil
     ) {
         self.phase = phase
+        self.measuring = measuring
+        self.freeing = freeing
         self.enabled = enabled
         self.named = named
     }
@@ -118,7 +177,7 @@ final class CleanupModel {
         guard !isBusy else { return }
         phase = .preparing
         Task {
-            let findings = await Task.detached { TargetSurvey().run(targets: Catalog.onThisMac()) }.value
+            let findings = await self.measureEverything()
             let proposal = CleanupProposal(findings: findings)
             self.enabled = CleanupProposal.defaultGroups
             self.named = []
@@ -160,8 +219,10 @@ final class CleanupModel {
 
     /// Carries out the reviewed plans, and nothing else.
     func apply() {
-        guard case .reviewing(_, let plans) = phase, !plans.isEmpty else { return }
-        run(plans, label: plans.emptiesTrash ? "Cleaning up…" : "Moving to the Trash…")
+        guard case .reviewing(let proposal, let plans) = phase, !plans.isEmpty else { return }
+        let findings = proposal.buckets.flatMap(\.findings) + proposal.optional
+        let titles = Dictionary(findings.map { ($0.target.key, $0.target.title) }, uniquingKeysWith: { first, _ in first })
+        run(plans, titles: titles, label: plans.emptiesTrash ? "Cleaning up…" : "Moving to the Trash…")
     }
 
     /// Asks about one item, in the same sheet everything else uses.
@@ -199,16 +260,53 @@ final class CleanupModel {
                 self.phase = .nothingToDo
                 return
             }
-            self.run(plans, label: plans.emptiesTrash ? "Emptying the Trash…" : "Moving to the Trash…")
+            self.run(plans, titles: [target.key: target.title], label: plans.emptiesTrash ? "Emptying the Trash…" : "Moving to the Trash…")
         }
     }
 
-    private func run(_ plans: CleanupProposal.Plans, label: String) {
+    /// Measures the whole catalog, saying what it is on.
+    private func measureEverything() async -> [Finding] {
+        measuring = nil
+        defer { measuring = nil }
+        let targets = await Task.detached { Catalog.onThisMac() }.value
+        let (progress, continuation) = AsyncStream<String>.makeStream(of: String.self)
+        let work = Task.detached(priority: .userInitiated) {
+            defer { continuation.finish() }
+            return TargetSurvey().run(targets: targets) { continuation.yield($0.title) }
+        }
+        var started = 0
+        for await title in progress {
+            measuring = Measuring(title: title, done: started, total: targets.count)
+            started += 1
+        }
+        return await work.value
+    }
+
+    /// Reads the volume twice a second while a run lasts, so the sheet can
+    /// show space coming back instead of a spinner.
+    private func watchSpace(expecting expected: Int64) async {
+        let read = { @Sendable in (try? VolumeSpace.of(path: "/"))?.strictlyFree }
+        guard let before = await Task.detached(operation: read).value else { return }
+        freeing = Freeing(freed: 0, expected: expected)
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let now = await Task.detached(operation: read).value else { continue }
+            // Only ever forwards: a download elsewhere is not this going back.
+            freeing?.freed = max(freeing?.freed ?? 0, now - before)
+        }
+    }
+
+    private func run(_ plans: CleanupProposal.Plans, titles: [String: String], label: String) {
         phase = .running(label)
+        freeing = nil
+        // Moving things to the Trash frees nothing, so there is nothing to watch.
+        let watch = plans.emptiesTrash
+            ? Task { await watchSpace(expecting: plans.toTrash.totalMeasured + (plans.emptyTrash?.totalMeasured ?? 0)) }
+            : nil
         Task {
             let outcome = await Task.detached { () -> Outcome in
                 do {
-                    var result = CleanupResult()
+                    var result = CleanupResult(titles: titles)
                     // Leftovers are found, not written down, so the engine's
                     // allowlist is found again too, from the disk as it is now.
                     let engine = DeletionEngine(catalog: Catalog.onThisMac())
@@ -237,6 +335,9 @@ final class CleanupModel {
                     return .failed(String(describing: error))
                 }
             }.value
+
+            watch?.cancel()
+            self.freeing = nil
 
             switch outcome {
             case .finished(let result):

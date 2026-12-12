@@ -126,10 +126,54 @@ enum AppSnapshots {
         let plan = proposal.plans(enabling: [.caches]).toTrash
         if let report = try? DeletionEngine(catalog: Catalog.onThisMac()).execute(plan: plan, approving: plan.digest, dryRun: true) {
             phases.append(("cleanup-finished-dryrun", .finished(CleanupResult(trashed: report, emptied: nil)), defaults))
+
+            // The result as it looks after a real run, all of it invented: this
+            // Mac may hold too little for the list to show its shape.
+            var titles: [String: String] = [:]
+            var moved = report
+            if let template = report.outcomes.first {
+                let invented: [(String, Int64)] = [
+                    ("Old Cursor extension versions", 7_160_000_000),
+                    ("Device install deltas", 3_070_000_000),
+                    ("npx packages", 2_100_000_000),
+                    ("Dart package cache", 1_450_000_000),
+                    ("Browser caches", 987_900_000),
+                ]
+                moved.outcomes = invented.map { title, bytes in
+                    var outcome = template
+                    outcome.targetKey = title
+                    outcome.measured = ByteTotal()
+                    outcome.measured.reclaimable = bytes
+                    outcome.result = .removed(mode: .trash, trashedAt: nil)
+                    titles[title] = title
+                    return outcome
+                }
+            }
+            phases.append(("cleanup-finished-SYNTHETIC-trashed", .finished(CleanupResult(trashed: moved, emptied: nil, titles: titles)), defaults))
+            if var before = moved.spaceBefore, var trash = moved.outcomes.first {
+                trash.targetKey = Catalog.trashKey
+                trash.measured = ByteTotal()
+                before.strictlyFree = 8_350_000_000
+                var after = before
+                after.strictlyFree += 18_900_000_000
+                moved.spaceBefore = before
+                var emptied = moved
+                emptied.outcomes = [trash]
+                emptied.spaceAfter = after
+                phases.append(("cleanup-finished-SYNTHETIC-freed", .finished(CleanupResult(trashed: moved, emptied: emptied, titles: titles)), defaults))
+            }
         }
+        phases.append(("cleanup-measuring", .preparing, defaults))
+        phases.append(("cleanup-running-trash-only", .running("Moving to the Trash…"), defaults))
         for (name, phase, enabled) in phases {
             render(
-                CleanupSheet(cleanup: CleanupModel(phase: phase, enabled: enabled, named: namedFor[name] ?? [])),
+                CleanupSheet(cleanup: CleanupModel(
+                    phase: phase,
+                    enabled: enabled,
+                    named: namedFor[name] ?? [],
+                    measuring: .init(title: "Old Cursor extension versions", done: 41, total: 64),
+                    freeing: name == "cleanup-running" ? .init(freed: 12_300_000_000, expected: 19_000_000_000) : nil
+                )),
                 width: 460,
                 named: name,
                 scheme: .light,

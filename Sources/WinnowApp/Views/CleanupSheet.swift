@@ -26,13 +26,13 @@ struct CleanupSheet: View {
                     detail: "Everything Winnow can clear is already empty."
                 )
             case .preparing:
-                working("Measuring…")
+                measuring(cleanup.measuring)
             case .reviewing(let proposal, let plans):
                 review(proposal: proposal, plans: plans)
             case .confirming(let finding):
                 confirm(finding)
             case .running(let label):
-                working(label)
+                running(label, freeing: cleanup.freeing)
             case .finished(let result):
                 finished(result)
             case .failed(let reason):
@@ -200,28 +200,33 @@ struct CleanupSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             if result.nothingMoved {
                 headline(symbol: "exclamationmark.circle.fill", tint: .orange, title: "Nothing was moved", detail: nil)
-            } else if result.emptiedTrash {
-                // What the volume says, not what was planned. When macOS has
-                // not caught up, say so rather than print a made-up figure.
-                if let freed = result.observedFreed, freed > 0 {
-                    headline(symbol: "checkmark.circle.fill", tint: .green, title: "\(ByteFormat.string(freed)) freed", detail: nil)
+            } else {
+                if result.emptiedTrash {
+                    // What the volume says, not what was planned. When macOS
+                    // has not caught up, say so rather than print a made-up
+                    // figure.
+                    if let freed = result.observedFreed, freed > 0 {
+                        DoneFigure(figure: ByteFormat.string(freed), caption: "freed")
+                        if let before = result.spaceBefore, let after = result.spaceAfter {
+                            BeforeAfterBar(before: before, after: after)
+                        }
+                    } else {
+                        headline(
+                            symbol: "checkmark.circle.fill",
+                            tint: .green,
+                            title: "Cleaned up",
+                            detail: "macOS has not released the space yet. It can take a moment."
+                        )
+                    }
                 } else {
-                    headline(
-                        symbol: "checkmark.circle.fill",
-                        tint: .green,
-                        title: "Cleaned up",
-                        detail: "macOS has not released the space yet. It can take a moment."
+                    // Without the second half, a free-space figure that has
+                    // not budged reads as a failure.
+                    DoneFigure(
+                        figure: ByteFormat.string(result.trashedBytes),
+                        caption: "moved to the Trash. Empty it to free the space."
                     )
                 }
-            } else {
-                headline(
-                    symbol: "checkmark.circle.fill",
-                    tint: .green,
-                    title: "\(ByteFormat.string(result.trashedBytes)) moved to the Trash",
-                    // Without this, a free-space figure that has not budged
-                    // reads as a failure.
-                    detail: "Free space changes when you empty the Trash."
-                )
+                RemovedItems(items: result.items)
             }
 
             if showsMore || result.nothingMoved {
@@ -286,13 +291,28 @@ struct CleanupSheet: View {
 
     // MARK: - Pieces
 
-    private func working(_ label: String) -> some View {
-        HStack(spacing: 10) {
-            ProgressView().controlSize(.small)
-            Text(label).font(.title3)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 8)
+    private func measuring(_ progress: CleanupModel.Measuring?) -> some View {
+        WorkingView(
+            symbol: "magnifyingglass",
+            tint: .blue,
+            title: "Measuring…",
+            detail: progress?.title ?? "Looking for what can go",
+            fraction: progress?.fraction ?? 0
+        )
+    }
+
+    private func running(_ label: String, freeing: CleanupModel.Freeing?) -> some View {
+        // Nothing comes back while things are still on their way to the
+        // Trash, so until then it says that rather than "0 freed".
+        let hasFreed = (freeing?.freed ?? 0) >= SurveyModel.noiseThreshold
+        return WorkingView(
+            symbol: "sparkles",
+            tint: .green,
+            title: label,
+            detail: hasFreed ? "\(ByteFormat.string(freeing?.freed ?? 0)) freed so far" : "This can take a minute",
+            // No bar when nothing is being freed: there is nothing to show.
+            fraction: freeing?.fraction
+        )
     }
 
     private func headline(symbol: String, tint: Color, title: String, detail: String?) -> some View {
@@ -330,6 +350,173 @@ struct CleanupSheet: View {
         let trash = FileManager.default.urls(for: .trashDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory() + "/.Trash")
         NSWorkspace.shared.open(trash)
+    }
+}
+
+/// Something is under way: what, what it is on, and how far along.
+///
+/// The bar is drawn rather than a `ProgressView`, so it matches the disk's
+/// bar and the snapshot harness can see it.
+private struct WorkingView: View {
+    let symbol: String
+    let tint: Color
+    let title: String
+    let detail: String
+    /// `nil` leaves the bar out, for work with no measurable end.
+    let fraction: Double?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .symbolEffect(.pulse, options: .repeating)
+                    .frame(width: 44, height: 44)
+                    .background(tint.opacity(0.14), in: .circle)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.title2.weight(.semibold))
+                    Text(detail)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            if let fraction {
+                GeometryReader { geometry in
+                    Capsule()
+                        .fill(.quaternary)
+                        .overlay(alignment: .leading) {
+                            Capsule()
+                                .fill(tint)
+                                // A sliver from the start, so it reads as a
+                                // bar that has not moved yet.
+                                .frame(width: max(8, geometry.size.width * fraction))
+                        }
+                }
+                .frame(height: 8)
+                .animation(.smooth(duration: 0.5), value: fraction)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title) \(detail)")
+        .accessibilityValue(fraction.map { "\(Int($0 * 100)) percent" } ?? "")
+    }
+}
+
+/// The result, set like the figure the review promised, so the two compare.
+private struct DoneFigure: View {
+    let figure: String
+    let caption: String
+
+    @State private var hasAppeared = false
+
+    var body: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(figure)
+                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                Text(caption)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 44))
+                .foregroundStyle(.green)
+                .symbolEffect(.bounce, value: hasAppeared)
+                .accessibilityHidden(true)
+        }
+        .onAppear { hasAppeared = true }
+    }
+}
+
+/// The disk, with the part that came back in green between what is still
+/// used and what was already free.
+private struct BeforeAfterBar: View {
+    let before: VolumeSpace
+    let after: VolumeSpace
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isRevealed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GeometryReader { geometry in
+                let total = CGFloat(max(after.total, 1))
+                let used = geometry.size.width * CGFloat(after.used) / total
+                let freed = geometry.size.width * CGFloat(max(0, after.strictlyFree - before.strictlyFree)) / total
+                HStack(spacing: 2) {
+                    Rectangle().fill(.secondary.opacity(0.45)).frame(width: used)
+                    // Visible even when a small clean-up is a hair on a big disk.
+                    Rectangle().fill(.green).frame(width: isRevealed ? max(3, freed) : 0)
+                    Spacer(minLength: 0)
+                }
+                .background(.quaternary)
+                .clipShape(.capsule)
+            }
+            .frame(height: 14)
+            .accessibilityHidden(true)
+
+            HStack(spacing: 4) {
+                Text("\(ByteFormat.string(before.strictlyFree)) free before")
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 12)
+                Text("\(ByteFormat.string(after.strictlyFree)) free now")
+                    .fontWeight(.semibold)
+            }
+            .font(.callout)
+            .monospacedDigit()
+        }
+        .onAppear {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.5)) { isRevealed = true }
+        }
+    }
+}
+
+/// What went: the three largest, and the rest as one line.
+private struct RemovedItems: View {
+    let items: [CleanupResult.Item]
+
+    private static let shown = 3
+
+    var body: some View {
+        let rest = items.dropFirst(Self.shown)
+        if !items.isEmpty {
+            RowGroup {
+                ForEach(items.prefix(Self.shown)) { item in
+                    row(item.title, item.bytes)
+                    if item.id != items.prefix(Self.shown).last?.id || !rest.isEmpty {
+                        Divider().padding(.leading, 12)
+                    }
+                }
+                if !rest.isEmpty {
+                    row("\(rest.count) more", rest.reduce(0) { $0 + $1.bytes })
+                        .foregroundStyle(.secondary)
+                        .help(rest.map { "\($0.title): \(ByteFormat.string($0.bytes))" }.joined(separator: "\n"))
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, _ bytes: Int64) -> some View {
+        HStack {
+            Text(title).lineLimit(1)
+            Spacer(minLength: 12)
+            Text(ByteFormat.string(bytes))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .fixedSize()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .contentShape(.rect)
     }
 }
 
