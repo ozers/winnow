@@ -83,8 +83,8 @@ enum AppSnapshots {
             phases.append(("cleanup-confirm-item", .confirming(wordiest), defaults))
         }
 
-        // The review with the largest judgement call switched on, so its
-        // consequence line is in the picture.
+        // The review with the largest judgement call switched on. It has to be
+        // exactly as tall as with it off: the buttons must not move.
         if let biggest = proposal.optional.first(where: { $0.total.reclaimable >= SurveyModel.noiseThreshold }) {
             let key = biggest.target.key
             phases.append(("cleanup-review-item-on", .reviewing(proposal, proposal.plans(enabling: defaults, including: [key])), defaults))

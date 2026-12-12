@@ -86,8 +86,8 @@ struct CleanupSheet: View {
             }
 
             // The things where something is actually lost. Each is its own
-            // switch, each starts off, and each says what goes the moment it
-            // is switched on.
+            // switch, each starts off, and each says what goes behind its
+            // info button.
             if !offered.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Only if you say so")
@@ -384,16 +384,21 @@ private struct GroupRow: View {
 
 /// One judgement-call item in the review: off until someone turns it on.
 ///
-/// Off, it is a name and a size. On, it shows what will be lost — the
-/// sentence appears at the moment it starts to matter, not before.
+/// What will be lost is behind the info button, in a popover. It used to
+/// unfold under the row when switched on, and with a few items on, the sheet
+/// grew until its own buttons were below the edge of the screen.
 private struct ItemRow: View {
     let finding: Finding
     let isOn: Bool
     let toggle: () -> Void
 
+    @State private var showsInfo = false
+
     var body: some View {
-        Button(action: toggle) {
-            VStack(alignment: .leading, spacing: 8) {
+        // Two buttons with the info button between them, because a button
+        // inside a button does not get its own clicks. Both halves toggle.
+        HStack(spacing: 0) {
+            Button(action: toggle) {
                 HStack(spacing: 10) {
                     Image(systemName: finding.target.symbol)
                         .font(.callout)
@@ -402,27 +407,50 @@ private struct ItemRow: View {
                     Text(finding.target.title)
                         .fontWeight(.medium)
                         .lineLimit(1)
-                    Spacer(minLength: 8)
+                }
+                .padding(.leading, 10)
+                .padding(.vertical, 8)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            // The name takes what it needs; the gap on the right gives way.
+            .layoutPriority(1)
+            .accessibilityHidden(true)
+
+            Button("About \(finding.target.title)", systemImage: "info.circle") { showsInfo.toggle() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(isOn ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 8)
+                .contentShape(.rect)
+                .help("What removing this means")
+                .popover(isPresented: $showsInfo, arrowEdge: .bottom) {
+                    Text(finding.target.consequence)
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(width: 300, alignment: .leading)
+                        .padding(14)
+                }
+
+            Button(action: toggle) {
+                HStack(spacing: 10) {
+                    Spacer(minLength: 2)
                     Text(ByteFormat.string(finding.total.reclaimable))
                         .monospacedDigit()
                         .foregroundStyle(isOn ? .primary : .secondary)
+                        .fixedSize()
                     SwitchGlyph(isOn: isOn, tint: .orange)
                 }
-                if isOn {
-                    Label(finding.target.consequence, systemImage: "exclamationmark.triangle")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, 24)
-                }
+                .padding(.trailing, 10)
+                .padding(.vertical, 8)
+                .contentShape(.rect)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .contentShape(.rect)
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isOn ? [.isSelected] : [])
+            .accessibilityLabel("\(finding.target.title), \(ByteFormat.string(finding.total.reclaimable)), \(isOn ? "on" : "off")")
+            .accessibilityHint(finding.target.consequence)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? [.isSelected] : [])
-        .accessibilityLabel("\(finding.target.title), \(ByteFormat.string(finding.total.reclaimable)), \(isOn ? "on" : "off")")
     }
 }
 
