@@ -65,6 +65,15 @@ enum AppSnapshots {
             renderPanel(PopoverView(state: state()), named: "popover-\(name(scheme))", scheme: scheme, in: base)
         }
 
+        // The one part of a run that can be exercised without removing
+        // anything. It once crashed on its first reading, in the middle of a
+        // real clean-up, while every picture here looked right.
+        let watched = CleanupModel()
+        let watch = Task { await watched.watchSpace(expecting: 1_000_000_000) }
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        watch.cancel()
+        FileHandle.standardError.write(Data("space watch: \(watched.freeing == nil ? "NO READING" : "ok")\n".utf8))
+
         // The clean-up sheet's states.
         let proposal = CleanupProposal(findings: findings)
         let defaults = CleanupProposal.defaultGroups

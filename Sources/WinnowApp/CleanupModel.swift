@@ -284,15 +284,23 @@ final class CleanupModel {
 
     /// Reads the volume twice a second while a run lasts, so the sheet can
     /// show space coming back instead of a spinner.
-    private func watchSpace(expecting expected: Int64) async {
+    ///
+    /// Not private, so the snapshot harness can run it: nothing it draws does.
+    func watchSpace(expecting expected: Int64) async {
         let read = { @Sendable in (try? VolumeSpace.of(path: "/"))?.strictlyFree }
         guard let before = await Task.detached(operation: read).value else { return }
         freeing = Freeing(freed: 0, expected: expected)
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled, let now = await Task.detached(operation: read).value else { continue }
+            // Cancelled is checked after the reading, so one still under way
+            // when the run ends cannot bring the figure back.
+            guard let now = await Task.detached(operation: read).value, !Task.isCancelled else { continue }
             // Only ever forwards: a download elsewhere is not this going back.
-            freeing?.freed = max(freeing?.freed ?? 0, now - before)
+            // Read first, then written whole. Reading `freeing` inside an
+            // assignment to `freeing?.freed` is an overlapping access, which
+            // Swift stops the app for.
+            let furthest = max(freeing?.freed ?? 0, now - before)
+            freeing = Freeing(freed: furthest, expected: expected)
         }
     }
 
