@@ -87,6 +87,8 @@ struct Targets: ParsableCommand {
                 advisory.append(finding)
                 continue
             }
+            // Only on another disk: said below, not listed here as a zero.
+            if finding.located.isEmpty && !finding.elsewhere.isEmpty { continue }
             let reclaimable = finding.total.reclaimable
             if !all && reclaimable < threshold { continue }
 
@@ -121,6 +123,15 @@ struct Targets: ParsableCommand {
                 let one = totals.returningCount == 1
                 let subject = one ? "1 item that refills" : "\(totals.returningCount) items that refill"
                 print(Format.styled("\(Format.bytes(totals.returning)) more sits in \(subject) within minutes; listed, not counted.", Format.dim))
+            }
+        }
+
+        if let summary = findings.elsewhereSummary(atLeast: all ? 0 : threshold) {
+            print(Format.styled("\(summary); another disk, so not counted.", Format.dim))
+            if explain {
+                for location in findings.flatMap(\.elsewhere) where location.total.reclaimable > 0 {
+                    print(Format.styled("  \(Format.padLeft(Format.bytes(location.total.reclaimable), 9))  \(location.path)", Format.dim))
+                }
             }
         }
 

@@ -12,12 +12,20 @@ public struct Finding: Sendable, Identifiable {
     /// Each path's total exactly as scanned, before ``TargetSurvey`` takes out
     /// the bytes a nested target already accounts for. A path that does not
     /// exist is here at zero, which is a true reading; a path macOS would not
-    /// let the scan open is absent, because its size is unknown.
+    /// let the scan open is absent, because its size is unknown, and so is one
+    /// on another disk, because nothing here cleans it.
     ///
     /// ``RefillLedger`` compares against this rather than ``located``: the
     /// baseline it recorded after a clean-up was a raw scan too, and two readings
     /// only mean something side by side if they came from the same instrument.
     public var asScanned: [String: ByteTotal] = [:]
+    /// Paths that exist on a disk other than the home folder's.
+    ///
+    /// Kept out of ``located``, and so out of every total and every plan: the
+    /// free space Winnow reports is this Mac's, and something trashed on an
+    /// external disk goes to that disk's own Trash, which Winnow does not
+    /// empty. Counting it promised space that no clean-up here could free.
+    public var elsewhere: [ElsewhereLocation] = []
 
     public var total: ByteTotal {
         located.reduce(into: ByteTotal()) { $0 += $1.total }
@@ -28,12 +36,53 @@ public struct Finding: Sendable, Identifiable {
     public var isAdviceOnly: Bool { target.paths.isEmpty }
 }
 
+/// A catalog path that lives on another disk: measured, shown, never offered.
+public struct ElsewhereLocation: Sendable, Equatable {
+    public var path: String
+    public var total: ByteTotal
+    /// The disk's name, as Finder shows it.
+    public var disk: String
+}
+
+extension Collection where Element == Finding {
+    /// What sits on other disks, as one sentence fragment: "1,79 GB on
+    /// KIOXIA". `nil` when there is nothing worth saying.
+    public func elsewhereSummary(atLeast floor: Int64 = 0) -> String? {
+        let locations = flatMap(\.elsewhere)
+        let bytes = locations.reduce(0) { $0 + $1.total.reclaimable }
+        guard bytes > 0, bytes >= floor else { return nil }
+        let disks = Set(locations.filter { $0.total.reclaimable > 0 }.map(\.disk)).sorted()
+        return "\(ByteFormat.string(bytes)) on \(disks.joined(separator: ", "))"
+    }
+}
+
 /// Measures the catalog against this machine.
 public struct TargetSurvey: Sendable {
     private let scanner: DiskScanner
+    /// The device the home folder is on, whose Trash is the one Winnow
+    /// empties. `nil` if it could not be read; then nothing is set aside.
+    private let homeDevice: Int32?
 
     public init(scanner: DiskScanner = DiskScanner()) {
+        self.init(scanner: scanner, homeDevice: Self.device(of: NSHomeDirectory()))
+    }
+
+    /// For tests, which have no second disk to put a fixture on.
+    init(scanner: DiskScanner = DiskScanner(), homeDevice: Int32?) {
         self.scanner = scanner
+        self.homeDevice = homeDevice
+    }
+
+    /// Compared by device rather than by a `/Volumes` prefix: a folder linked
+    /// from the home folder to an external disk has a home path and is not there.
+    private static func device(of path: String) -> Int32? {
+        var info = stat()
+        return lstat(path, &info) == 0 ? info.st_dev : nil
+    }
+
+    private static func diskName(of path: String) -> String {
+        let name = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeNameKey]).volumeName
+        return name ?? "another disk"
     }
 
     public func run(
@@ -63,6 +112,9 @@ public struct TargetSurvey: Sendable {
             for (l, entry) in finding.located.enumerated() where !claimed.insert(entry.path).inserted {
                 adjusted[f].located[l].total = ByteTotal()
             }
+            for (e, entry) in finding.elsewhere.enumerated() where !claimed.insert(entry.path).inserted {
+                adjusted[f].elsewhere[e].total = ByteTotal()
+            }
         }
         return adjusted
     }
@@ -73,6 +125,7 @@ public struct TargetSurvey: Sendable {
         var located: [(path: String, total: ByteTotal)] = []
         var gaps: [Gap] = []
         var asScanned: [String: ByteTotal] = [:]
+        var elsewhere: [ElsewhereLocation] = []
 
         for pattern in target.paths {
             for path in Self.expand(pattern) {
@@ -91,15 +144,19 @@ public struct TargetSurvey: Sendable {
                     ? CatalogAccess.heldBack(under: path, in: catalog, excluding: target.key)
                     : []
                 let own = Self.ownShare(of: scanner.scan(root: path, options: .init(retainDepth: 1)), holdingBack: held)
-                located.append((path, own.total))
                 gaps.append(contentsOf: own.gaps)
+                if let homeDevice, let device = Self.device(of: path), device != homeDevice {
+                    elsewhere.append(ElsewhereLocation(path: path, total: own.total, disk: Self.diskName(of: path)))
+                    continue
+                }
+                located.append((path, own.total))
                 if !own.unreadable {
                     asScanned[path] = own.total
                 }
             }
         }
 
-        return Finding(target: target, located: located, gaps: gaps, asScanned: asScanned)
+        return Finding(target: target, located: located, gaps: gaps, asScanned: asScanned, elsewhere: elsewhere)
     }
 
     /// One path of one target, measured the way ``measure(_:among:)``

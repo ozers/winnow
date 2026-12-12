@@ -105,6 +105,12 @@ struct OverviewPane: View {
                 value: "\(ByteFormat.string(totals.returning)) in \(totals.returningCount == 1 ? "a cache" : "caches") that refill within minutes."
             ))
         }
+        if let elsewhere = survey.findings.elsewhereSummary(atLeast: SurveyModel.noiseThreshold) {
+            notes.append(Note(
+                label: "On another disk",
+                value: "\(elsewhere). Not counted or cleaned: it would free nothing on this Mac's disk."
+            ))
+        }
         if !survey.refillReadings.isEmpty {
             notes.append(Note(
                 label: "Since your last clean-up",

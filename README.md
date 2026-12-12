@@ -395,6 +395,9 @@ does: builds finish, caches come back, a folder becomes a symlink.
 - **Some folders are protected.** Documents, Desktop, Photos, Mail, Keychains,
   iCloud Drive, the Spotlight index, `.ssh`, `.gnupg` and `.aws` can't be
   reached by any rule, and a test checks that.
+- **Only the disk your home folder is on.** A cache on an external drive is
+  named but not counted or cleaned: removing it frees nothing on this Mac, and
+  it would go to that drive's own Trash, which Winnow doesn't empty.
 - **Tools that keep their own records get their command, not deletion.** For
   Docker, `simctl`, `go` and `pub`, Winnow prints the command instead of
   deleting their folders.

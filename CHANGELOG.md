@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Caches on another disk (a Flutter SDK on an external drive, say) are no longer counted or cleaned: they went to that disk's own Trash, which Winnow doesn't empty, so the promised space never appeared. They are named instead, under the total in `winnow targets` and in the Overview's More…
 - `winnow doctor` is short by default: one line per finding, one `fix:` line per command; `--explain` brings back the reasons and what each command does
 - `winnow targets` puts each refill reading and each tool-only item on one line, leaves out places where nothing came back unless `--explain` is given, and says the rest in fewer words; so does `winnow space`
 

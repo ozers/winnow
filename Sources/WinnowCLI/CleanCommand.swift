@@ -50,8 +50,13 @@ struct Clean: ParsableCommand {
         let findings = TargetSurvey().run(targets: catalog)
         let plan = DeletionPlan.build(from: findings, selecting: selection, mode: mode)
 
+        let leftAlone = selection.offered(from: findings).elsewhereSummary().map {
+            "Left alone: \($0). Winnow only cleans the disk your home folder is on."
+        }
+
         guard !plan.isEmpty else {
             print("\nNothing to remove under this selection.")
+            if let leftAlone { print(leftAlone) }
             if case .selfRebuilding = selection {
                 print("Try --include-rebuilds, or name items with --only (see --list-keys).")
             }
@@ -62,6 +67,7 @@ struct Clean: ParsableCommand {
         }
 
         printPlan(plan, mode: mode, applying: apply)
+        if let leftAlone { print(Format.styled(leftAlone, Format.dim)) }
 
         guard apply else {
             print("")
