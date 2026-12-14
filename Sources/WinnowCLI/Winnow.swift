@@ -13,7 +13,8 @@ struct Winnow: ParsableCommand {
         would be freed immediately. Tools that report du-style sizes overstate \
         APFS disks, sometimes by a lot.
 
-        Only `winnow clean` removes anything, and it previews by default.
+        Only `winnow clean` and `winnow projects` remove anything, and both only
+        preview until you pass --apply.
         """,
         version: "0.2.0",
         subcommands: [Space.self, Targets.self, Leftovers.self, Map.self, Projects.self, Scan.self, Clean.self, Doctor.self],
