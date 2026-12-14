@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-14
 
 - Projects: a page and `winnow projects` for the build output in your projects (Flutter, Gradle, Maven, Node, Swift, Rust, CocoaPods, Python, Xcode), on any disk. Each folder is recognised by its tool's project file, one with files committed to git is left out, and release archives, dSYMs, mapping and symbol files stay. What nobody has used for two weeks is ticked; it is deleted at once, after a question that says so
 - Old versions are part of Clean Up: replaced Claude Code versions, unfinished Codex installs, and old editor extensions while the editor is closed
@@ -12,7 +12,7 @@
 - Checkup and `winnow doctor` ask launchd whether a system item is loaded, and leave `launchctl bootout` out of the command when it isn't: it failed with "Boot-out failed: 3: No such process" although the removal had worked. They also no longer say launchd keeps retrying an item it doesn't hold
 - Return no longer confirms a clean-up; only a click on the button does, as in the single-item question
 - Clean Up says how far it has got: the item being measured with a progress bar, then the space the disk has given back so far
-- The clean-up's result shows the disk before and after, with what came back in green, and the largest items that went
+- The clean-up's result shows the disk before and after, with what came back, and the largest items that went
 - Clean Up sheet: what removing an *Only if you say so* item means is behind an info button instead of unfolding under the row, so switching items on no longer pushes the buttons off the screen
 - Caches on another disk (a Flutter SDK on an external drive, say) are no longer counted or cleaned: they went to that disk's own Trash, which Winnow doesn't empty, so the promised space never appeared. They are named instead, under the total in `winnow targets` and in the Overview's More…
 - `winnow doctor` is short by default: one line per finding, one `fix:` line per command; `--explain` brings back the reasons and what each command does
