@@ -31,6 +31,8 @@ public enum RefusalReason: Error, Sendable, Equatable {
     /// Removing this directory whole would take another catalog target with
     /// it, and that target was not what the user approved.
     case holdsOtherTargets([String])
+    /// The app that uses it is running.
+    case appIsOpen(String)
     case failed(errno: Int32)
 
     public var explanation: String {
@@ -51,6 +53,8 @@ public enum RefusalReason: Error, Sendable, Equatable {
             return "nothing inside to remove"
         case .holdsOtherTargets(let names):
             return "holds other items (\(names.sorted().joined(separator: ", "))), so it is not removed whole"
+        case .appIsOpen(let app):
+            return "\(app) is open; quit it first"
         case .failed(let code):
             return "failed: \(String(cString: strerror(code)))"
         }

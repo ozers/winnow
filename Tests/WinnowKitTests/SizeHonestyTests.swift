@@ -140,13 +140,20 @@ import Testing
         }
     }
 
+    /// Written out rather than asked of the code under test: a new way past
+    /// the floor has to be added here by hand too.
     private func isKnownException(_ path: String) -> Bool {
-        path.contains("/Application Support/Code/Cache")
-            || path.contains("/Application Support/Code/CachedData")
-            || path.contains("/Application Support/Code/CachedExtensionVSIXs")
-            || path.contains("/Application Support/Code/Code Cache")
-            || path.contains("/Application Support/Code/GPUCache")
-            || path.contains("/Application Support/Adobe/Common/Media Cache")
+        let support = ProtectedPaths.expand("~/Library/Application Support") + "/"
+        guard path.hasPrefix(support) else { return false }
+        let rest = String(path.dropFirst(support.count))
+        let editors = ["Code", "Cursor", "Windsurf", "Kiro"]
+        let caches = ["Cache", "CachedData", "CachedExtensionVSIXs", "Code Cache", "GPUCache"]
+        return editors.contains { editor in caches.contains { rest == editor + "/" + $0 } }
+            || [
+                "Adobe/Common/Media Cache Files", "Adobe/Common/Media Cache",
+                "Google/Chrome/OptGuideOnDeviceModel", "Google/GoogleUpdater/crx_cache",
+                "Claude/vm_bundles",
+            ].contains(rest)
     }
 
     @Test("glob expansion refuses more than one wildcard")

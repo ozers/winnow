@@ -20,8 +20,8 @@ struct CleanupSheet: View {
                 EmptyView()
             case .nothingToDo:
                 message(
-                    symbol: "sparkles",
-                    tint: .green,
+                    symbol: "checkmark.circle",
+                    tint: .secondary,
                     title: "Nothing to clean",
                     detail: "Everything Winnow can clear is already empty."
                 )
@@ -64,7 +64,7 @@ struct CleanupSheet: View {
         return VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(ByteFormat.string(bytes))
-                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .font(Look.figure(40))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                 // With the Trash emptied the space really comes back. Without
@@ -140,7 +140,7 @@ struct CleanupSheet: View {
                 // Return does not press it: a sheet that comes forward while
                 // someone is typing would take that Return as a yes.
                 Button(emptiesTrash ? "Clean Up & Empty Trash" : "Clean Up", action: cleanup.apply)
-                    .primaryActionStyle()
+                    .buttonStyle(.borderedProminent)
                     .disabled(plans.isEmpty)
             }
         }
@@ -158,7 +158,7 @@ struct CleanupSheet: View {
 
         return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 14) {
-                IconTile(symbol: target.symbol, tint: isTrash ? .red : target.tier.tint)
+                IconTile(symbol: target.symbol)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isTrash ? "Empty the Trash?" : "Move \(target.title) to the Trash?")
                         .font(.title2.weight(.semibold))
@@ -213,8 +213,8 @@ struct CleanupSheet: View {
                         }
                     } else {
                         headline(
-                            symbol: "checkmark.circle.fill",
-                            tint: .green,
+                            symbol: "checkmark.circle",
+                            tint: .accentColor,
                             title: "Cleaned up",
                             detail: "macOS has not released the space yet. It can take a moment."
                         )
@@ -295,7 +295,6 @@ struct CleanupSheet: View {
     private func measuring(_ progress: CleanupModel.Measuring?) -> some View {
         WorkingView(
             symbol: "magnifyingglass",
-            tint: .blue,
             title: "Measuring…",
             detail: progress?.title ?? "Looking for what can go",
             fraction: progress?.fraction ?? 0
@@ -307,8 +306,7 @@ struct CleanupSheet: View {
         // Trash, so until then it says that rather than "0 freed".
         let hasFreed = (freeing?.freed ?? 0) >= SurveyModel.noiseThreshold
         return WorkingView(
-            symbol: "sparkles",
-            tint: .green,
+            symbol: "trash",
             title: label,
             detail: hasFreed ? "\(ByteFormat.string(freeing?.freed ?? 0)) freed so far" : "This can take a minute",
             // No bar when nothing is being freed: there is nothing to show.
@@ -358,9 +356,8 @@ struct CleanupSheet: View {
 ///
 /// The bar is drawn rather than a `ProgressView`, so it matches the disk's
 /// bar and the snapshot harness can see it.
-private struct WorkingView: View {
+struct WorkingView: View {
     let symbol: String
-    let tint: Color
     let title: String
     let detail: String
     /// `nil` leaves the bar out, for work with no measurable end.
@@ -370,11 +367,11 @@ private struct WorkingView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 14) {
                 Image(systemName: symbol)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(tint)
+                    .font(.system(size: 18))
+                    .foregroundStyle(.secondary)
                     .symbolEffect(.pulse, options: .repeating)
-                    .frame(width: 44, height: 44)
-                    .background(tint.opacity(0.14), in: .circle)
+                    .frame(width: 40, height: 40)
+                    .background(.quaternary.opacity(0.6), in: .circle)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.title2.weight(.semibold))
@@ -391,13 +388,13 @@ private struct WorkingView: View {
                         .fill(.quaternary)
                         .overlay(alignment: .leading) {
                             Capsule()
-                                .fill(tint)
+                                .fill(.tint)
                                 // A sliver from the start, so it reads as a
                                 // bar that has not moved yet.
                                 .frame(width: max(8, geometry.size.width * fraction))
                         }
                 }
-                .frame(height: 8)
+                .frame(height: 6)
                 .animation(.smooth(duration: 0.5), value: fraction)
             }
         }
@@ -410,7 +407,7 @@ private struct WorkingView: View {
 }
 
 /// The result, set like the figure the review promised, so the two compare.
-private struct DoneFigure: View {
+struct DoneFigure: View {
     let figure: String
     let caption: String
 
@@ -420,7 +417,7 @@ private struct DoneFigure: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(figure)
-                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .font(Look.figure(40))
                     .monospacedDigit()
                 Text(caption)
                     .font(.title3)
@@ -428,9 +425,9 @@ private struct DoneFigure: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 44))
-                .foregroundStyle(.green)
+            Image(systemName: "checkmark.circle")
+                .font(.system(size: 36, weight: .light))
+                .foregroundStyle(.tint)
                 .symbolEffect(.bounce, value: hasAppeared)
                 .accessibilityHidden(true)
         }
@@ -438,7 +435,7 @@ private struct DoneFigure: View {
     }
 }
 
-/// The disk, with the part that came back in green between what is still
+/// The disk, with the part that came back in colour between what is still
 /// used and what was already free.
 private struct BeforeAfterBar: View {
     let before: VolumeSpace
@@ -456,13 +453,13 @@ private struct BeforeAfterBar: View {
                 HStack(spacing: 2) {
                     Rectangle().fill(.secondary.opacity(0.45)).frame(width: used)
                     // Visible even when a small clean-up is a hair on a big disk.
-                    Rectangle().fill(.green).frame(width: isRevealed ? max(3, freed) : 0)
+                    Rectangle().fill(.tint).frame(width: isRevealed ? max(3, freed) : 0)
                     Spacer(minLength: 0)
                 }
                 .background(.quaternary)
                 .clipShape(.capsule)
             }
-            .frame(height: 14)
+            .frame(height: 10)
             .accessibilityHidden(true)
 
             HStack(spacing: 4) {
@@ -535,11 +532,10 @@ private struct GroupRow: View {
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 10) {
-                // The same dot as the panel's bar, so a colour means one thing.
-                Circle()
-                    .fill(isOn ? bucket.group.tint : Color.gray.opacity(0.5))
-                    .frame(width: 9, height: 9)
-                    .frame(width: 14)
+                Image(systemName: bucket.group.symbol)
+                    .font(.callout)
+                    .foregroundStyle(isOn ? .secondary : .tertiary)
+                    .frame(width: 16)
                 Text(bucket.group.title)
                     .fontWeight(.medium)
                     // The name stays whole; the caption gives way.
@@ -590,8 +586,8 @@ private struct ItemRow: View {
                 HStack(spacing: 10) {
                     Image(systemName: finding.target.symbol)
                         .font(.callout)
-                        .foregroundStyle(isOn ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                        .frame(width: 14)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 16)
                     Text(finding.target.title)
                         .fontWeight(.medium)
                         .lineLimit(1)
@@ -608,7 +604,7 @@ private struct ItemRow: View {
             Button("About \(finding.target.title)", systemImage: "info.circle") { showsInfo.toggle() }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.plain)
-                .foregroundStyle(isOn ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                .foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 8)
                 .contentShape(.rect)
@@ -628,6 +624,7 @@ private struct ItemRow: View {
                         .monospacedDigit()
                         .foregroundStyle(isOn ? .primary : .secondary)
                         .fixedSize()
+                    // Orange: what this switches on does not come back.
                     SwitchGlyph(isOn: isOn, tint: .orange)
                 }
                 .padding(.trailing, 10)
@@ -644,7 +641,7 @@ private struct ItemRow: View {
 
 /// Rows sharing one rounded background, divided by hairlines: a list, not a
 /// stack of cards.
-private struct RowGroup<Content: View>: View {
+struct RowGroup<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {

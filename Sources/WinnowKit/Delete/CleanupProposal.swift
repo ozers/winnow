@@ -19,6 +19,10 @@ public struct CleanupProposal: Sendable {
         /// Caches that come back at the cost of a download or a rebuild. The
         /// cost is time on the next build, never data.
         case rebuilds
+        /// Versions of a tool that a newer one has replaced, with nothing
+        /// running them. They do not come back, and nothing is lost: what
+        /// they were for is still installed. See ``Target/isSuperseded``.
+        case superseded
         /// Folders left by apps that are no longer installed. Off unless
         /// switched on: what is in them does not come back. Only leftovers
         /// nothing by the same maker could still be using are grouped; the
@@ -38,10 +42,10 @@ public struct CleanupProposal: Sendable {
     /// Everything, by default. A clean-up that leaves the rebuildable caches
     /// behind frees a couple of hundred megabytes on a disk holding gigabytes
     /// of them, and a cleaning tool that does that is not doing its job. What
-    /// these three groups have in common is that nothing in them is lost:
-    /// caches come back, and the Trash holds only what was already thrown
-    /// away. Anything that could lose data is in no group at all.
-    public static let defaultGroups: Set<Group> = [.caches, .trash, .rebuilds]
+    /// these groups have in common is that nothing in them is lost: caches
+    /// come back, a replaced version has its replacement, and the Trash holds
+    /// only what was already thrown away. Anything that could lose data is in no group at all.
+    public static let defaultGroups: Set<Group> = [.caches, .trash, .rebuilds, .superseded]
 
     /// Groups with something in them, in the order they are shown.
     public let buckets: [Bucket]
@@ -87,10 +91,13 @@ public struct CleanupProposal: Sendable {
             return confidence == .likely && finding.total.reclaimable > 0
         }
 
+        let superseded = measured(findings.filter { $0.target.isSuperseded && $0.target.openApp == nil })
+
         let all = [
             Bucket(group: .trash, findings: trash),
             Bucket(group: .caches, findings: caches),
             Bucket(group: .rebuilds, findings: rebuilds),
+            Bucket(group: .superseded, findings: superseded),
             Bucket(group: .leftovers, findings: leftovers),
         ]
         self.buckets = all.filter { !$0.findings.isEmpty }
@@ -104,6 +111,8 @@ public struct CleanupProposal: Sendable {
             .filter { finding in
                 !finding.isAdviceOnly
                     && finding.total.reclaimable > 0
+                    // Not a choice until its app is quit.
+                    && finding.target.openApp == nil
                     // Bytes that return within minutes are not offered as a
                     // gain anywhere, and not here either.
                     && finding.target.refill.isWorthCounting
@@ -181,8 +190,9 @@ public struct CleanupProposal: Sendable {
             toTrash = DeletionPlan(removals: [])
         }
 
-        if groups.contains(.leftovers), let leftovers = bucket(.leftovers) {
-            let keys = Set(leftovers.findings.map(\.target.key))
+        for group in [Group.superseded, .leftovers] where groups.contains(group) {
+            guard let found = bucket(group) else { continue }
+            let keys = Set(found.findings.map(\.target.key))
             let extra = DeletionPlan.build(from: findings, selecting: .keys(keys), mode: .trash)
             toTrash = DeletionPlan(removals: toTrash.removals + extra.removals)
         }

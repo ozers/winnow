@@ -1,44 +1,41 @@
 import SwiftUI
 
-/// The colour behind a pane.
+/// The look, in one place.
 ///
-/// Glass is only visibly glass when there is something behind it to bend. On
-/// a flat window background a glass card is a slightly lighter rectangle,
-/// which is what the grouped forms here used to look like. So the detail
-/// column sits on a few soft, slow blobs of colour, and the cards are lenses
-/// over them.
+/// Grey and white, and one colour. The accent marks what Winnow can give
+/// back and the one thing to press; orange marks something wrong, or
+/// something that would be lost. Everything else is ink on paper, so those
+/// two can be seen. There is no colour for a category: a legend of five
+/// colours was five things to learn and none of them mattered.
+enum Look {
+    static let cardRadius: CGFloat = 14
+
+    /// Steps of the accent, largest share first. One bar's parts are told
+    /// apart by how dark they are, and by their order.
+    static let steps: [Double] = [1, 0.66, 0.42, 0.26, 0.16]
+
+    static func step(_ index: Int) -> Color {
+        Color.accentColor.opacity(steps[min(index, steps.count - 1)])
+    }
+
+    /// What a figure is set in, wherever it is the point of its card.
+    static func figure(_ size: CGFloat) -> Font {
+        .system(size: size, weight: .medium)
+    }
+}
+
+/// The plain surface behind a pane.
 struct Backdrop: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let strength: Double = scheme == .dark ? 0.42 : 0.30
-        ZStack {
-            Color(nsColor: .windowBackgroundColor)
-            GeometryReader { geometry in
-                let side = max(geometry.size.width, geometry.size.height)
-                ZStack {
-                    blob(.accentColor, strength, size: side * 0.75)
-                        .position(x: geometry.size.width * 0.15, y: geometry.size.height * 0.10)
-                    blob(.purple, strength * 0.9, size: side * 0.65)
-                        .position(x: geometry.size.width * 0.95, y: geometry.size.height * 0.45)
-                    blob(.teal, strength * 0.8, size: side * 0.6)
-                        .position(x: geometry.size.width * 0.35, y: geometry.size.height * 1.0)
-                }
-            }
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-
-    private func blob(_ color: Color, _ opacity: Double, size: CGFloat) -> some View {
-        Circle()
-            .fill(color.opacity(opacity))
-            .frame(width: size, height: size)
-            .blur(radius: size * 0.28)
+        (scheme == .dark ? Color(white: 0.115) : Color(white: 0.965))
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
     }
 }
 
-/// A scrolling column of cards over the backdrop.
+/// A scrolling column of cards.
 ///
 /// The column has a maximum width and centres itself, so a very wide window
 /// gets margins rather than a bar chart a metre long; and a minimum, declared
@@ -49,32 +46,19 @@ struct PaneScaffold<Content: View>: View {
 
     var body: some View {
         ScrollView {
-            GlassGroup(spacing: 16) {
-                VStack(alignment: .leading, spacing: 16) {
-                    content
-                }
-                .frame(maxWidth: 760)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 20)
-                .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 14) {
+                content
             }
+            .frame(maxWidth: 760)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
+            .frame(maxWidth: .infinity)
         }
-        .background(extendedBackdrop)
-    }
-
-    /// On macOS 26 the backdrop continues under the floating sidebar, so the
-    /// sidebar's glass has the same colour to work with as the cards do.
-    @ViewBuilder
-    private var extendedBackdrop: some View {
-        if #available(macOS 26.0, *) {
-            Backdrop().backgroundExtensionEffect()
-        } else {
-            Backdrop()
-        }
+        .background(Backdrop())
     }
 }
 
-/// One glass card.
+/// One card.
 struct Card<Content: View>: View {
     var padding: CGFloat = 18
     @ViewBuilder let content: Content
@@ -83,7 +67,7 @@ struct Card<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassCard(cornerRadius: 22)
+            .cardSurface()
     }
 }
 
@@ -95,8 +79,9 @@ struct CardTitle: View {
 
     var body: some View {
         Text(text)
-            .font(.headline)
-            .padding(.leading, 6)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 4)
             .padding(.top, 6)
             .padding(.bottom, -6)
     }
@@ -124,13 +109,23 @@ struct CardRows<Data: RandomAccessCollection, ID: Hashable, Row: View>: View {
 }
 
 extension View {
-    /// A secondary button: glass where the system has it.
-    @ViewBuilder
-    func secondaryActionStyle() -> some View {
-        if #available(macOS 26.0, *) {
-            buttonStyle(.glass)
-        } else {
-            buttonStyle(.bordered)
-        }
+    /// A card's surface: a shade off the window, and a hairline to hold its
+    /// edge where the shade is too close to see.
+    func cardSurface(cornerRadius: CGFloat = Look.cardRadius) -> some View {
+        modifier(CardSurface(cornerRadius: cornerRadius))
+    }
+}
+
+private struct CardSurface: ViewModifier {
+    let cornerRadius: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content
+            .background(scheme == .dark ? Color(white: 0.16) : .white, in: .rect(cornerRadius: cornerRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .strokeBorder(.primary.opacity(scheme == .dark ? 0.08 : 0.07), lineWidth: 1)
+            }
     }
 }

@@ -22,7 +22,8 @@ struct MainWindowView: View {
             List(selection: $navigation.selection) {
                 Label("Overview", systemImage: "internaldrive")
                     .tag(Pane.overview)
-                Label("Large Folders", systemImage: "square.grid.3x3.topleft.filled")
+                ProjectsRow(projects: state.projects)
+                Label("Large Folders", systemImage: "square.grid.2x2")
                     .tag(Pane.map)
                 Label("Checkup", systemImage: "stethoscope")
                     .tag(Pane.doctor)
@@ -69,15 +70,14 @@ struct MainWindowView: View {
         .toolbar {
             ToolbarItem {
                 Button("Scan Again", systemImage: "arrow.clockwise", action: survey.refresh)
-                    .disabled(survey.isScanning || !cleanup.isIdle)
+                    .disabled(survey.isScanning || !state.isFree)
                     .help("Measure everything again. Scanning only reads.")
             }
             ToolbarItem(placement: .primaryAction) {
                 // Named for what the click does, which is measure and show.
                 // The button that moves anything is in the sheet and says so.
-                Button("Clean Up…", systemImage: "sparkles", action: cleanup.review)
-                    .labelStyle(.titleAndIcon)
-                    .disabled(!cleanup.isIdle || survey.isScanning)
+                Button("Clean Up…", action: cleanup.review)
+                    .disabled(!state.isFree || survey.isScanning)
                     .help("See what Winnow would move to the Trash. Nothing moves until you confirm.")
             }
         }
@@ -87,6 +87,11 @@ struct MainWindowView: View {
             CleanupSheet(cleanup: cleanup)
                 .frame(width: 460)
                 .interactiveDismissDisabled(cleanup.isBusy)
+        }
+        .sheet(isPresented: projectsIsPresented) {
+            ProjectsSheet(projects: state.projects)
+                .frame(width: 460)
+                .interactiveDismissDisabled(state.projects.isBusy)
         }
     }
 
@@ -113,6 +118,8 @@ struct MainWindowView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Backdrop())
             }
+        case .projects:
+            ProjectsPane(state: state)
         case .map:
             MapPane(state: state)
         case .doctor:
@@ -139,6 +146,13 @@ struct MainWindowView: View {
         }
         guard let finishedAt = survey.finishedAt else { return "" }
         return "Scanned \(finishedAt.formatted(.relative(presentation: .named)))"
+    }
+
+    private var projectsIsPresented: Binding<Bool> {
+        Binding(
+            get: { !state.projects.isIdle },
+            set: { if !$0 { state.projects.dismiss() } }
+        )
     }
 
     private var cleanupIsPresented: Binding<Bool> {
@@ -180,6 +194,23 @@ private struct SmallItemsToggle: View {
         }
         .buttonStyle(.plain)
         .help(isShowing ? "Hide leftovers under \(ByteFormat.string(SurveyModel.noiseThreshold))" : "Show \(items.count) leftovers under \(ByteFormat.string(SurveyModel.noiseThreshold)), \(ByteFormat.string(bytes)) together")
+    }
+}
+
+private struct ProjectsRow: View {
+    let projects: ProjectsModel
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Label("Projects", systemImage: Pane.projectsSymbol)
+            Spacer(minLength: 6)
+            if let builds = projects.report?.builds, !builds.isEmpty {
+                Text(ByteFormat.string(builds.reduce(0) { $0 + $1.total.reclaimable }))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .tag(Pane.projects)
     }
 }
 

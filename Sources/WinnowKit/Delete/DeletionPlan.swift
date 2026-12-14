@@ -98,7 +98,7 @@ extension DeletionPlan {
         /// in one click, which is exactly what ``keys(_:)`` exists to make
         /// deliberate.
         public func offered(from findings: [Finding]) -> [Finding] {
-            findings.filter { !$0.isAdviceOnly && admits($0) }
+            findings.filter { !$0.isAdviceOnly && $0.target.openApp == nil && admits($0) }
         }
 
         func admits(_ finding: Finding) -> Bool {
@@ -146,6 +146,7 @@ extension DeletionPlan {
             guard !finding.isAdviceOnly else { continue }
             guard selection.admits(finding) else { continue }
             guard !excludedKeys.contains(finding.target.key) else { continue }
+            guard finding.target.openApp == nil else { continue }
             // The Trash cannot be moved to the Trash. Emptying it is a
             // permanent removal or it is nothing.
             if finding.target.key == Catalog.trashKey && mode == .trash { continue }

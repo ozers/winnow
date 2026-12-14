@@ -35,7 +35,6 @@ struct FindingDetailPane: View {
                         caption: "Recovery",
                         value: target.tier.shortLabel,
                         symbol: target.tier.symbol,
-                        tint: target.tier.tint,
                         detail: target.regeneration.advice
                     )
                     Divider().frame(height: 64)
@@ -59,7 +58,7 @@ struct FindingDetailPane: View {
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(reading.observation.shortSummary)
-                        ShareBar(fraction: reading.observation.fraction, tint: .orange)
+                        ShareBar(fraction: reading.observation.fraction)
                     }
                     .help(reading.observation.summary)
                 }
@@ -109,9 +108,13 @@ struct FindingDetailPane: View {
                 Spacer()
                 // The way to the things Clean Up will not touch on its own:
                 // one item, named and confirmed.
-                if let remove, finding.total.reclaimable > 0 {
+                if let app = target.openApp {
+                    Text("Quit \(app), then scan again")
+                        .foregroundStyle(.secondary)
+                        .help("\(app) is using this. Winnow removes it only while \(app) is closed.")
+                } else if let remove, finding.total.reclaimable > 0 {
                     Button(isTrash ? "Empty Trash…" : "Move to Trash…", role: .destructive, action: remove)
-                        .secondaryActionStyle()
+                        .buttonStyle(.bordered)
                 }
             }
             .padding(.horizontal, 6)
@@ -157,7 +160,7 @@ struct FindingDetailPane: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
-                IconTile(symbol: target.symbol, tint: target.tier.tint)
+                IconTile(symbol: target.symbol)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(target.title)
                         .font(.title2.weight(.semibold))
@@ -174,7 +177,7 @@ struct FindingDetailPane: View {
                 // it — so no figure, rather than a confident "Zero KB".
                 if !finding.isAdviceOnly {
                     Text(ByteFormat.string(finding.total.reclaimable))
-                        .font(.system(.title, design: .rounded).weight(.semibold))
+                        .font(Look.figure(24))
                         .monospacedDigit()
                         // A size is never the thing that gets cut short.
                         .fixedSize()
@@ -184,7 +187,7 @@ struct FindingDetailPane: View {
 
             if let shareOfTotal {
                 VStack(alignment: .leading, spacing: 4) {
-                    ShareBar(fraction: shareOfTotal, tint: target.tier.tint)
+                    ShareBar(fraction: shareOfTotal)
                     Text("\(shareOfTotal.formatted(.percent.precision(.fractionLength(0)))) of what can be freed")
                         .font(.caption)
                         .foregroundStyle(.secondary)

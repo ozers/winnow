@@ -55,7 +55,7 @@ struct DoctorPane: View {
 
     private var header: some View {
         HStack(spacing: 14) {
-            IconTile(symbol: "stethoscope", tint: .teal)
+            IconTile(symbol: "stethoscope")
             VStack(alignment: .leading, spacing: 2) {
                 Text("Checkup")
                     .font(.title2.weight(.semibold))
@@ -254,7 +254,7 @@ private enum Status {
 
     var symbol: String {
         switch self {
-        case .good: return "checkmark.circle.fill"
+        case .good: return "checkmark.circle"
         case .warning: return "exclamationmark.triangle.fill"
         case .bad: return "xmark.octagon.fill"
         case .neutral: return "minus.circle"
@@ -264,7 +264,7 @@ private enum Status {
 
     var tint: Color {
         switch self {
-        case .good: return .green
+        case .good: return .secondary
         case .warning: return .orange
         case .bad: return .red
         case .neutral, .unknown: return .secondary

@@ -4,9 +4,8 @@ import WinnowKit
 
 /// What opens under the menu bar item.
 ///
-/// The window in miniature: the same backdrop, the same glass cards, the same
-/// colours for the same things. Two cards — how full the disk is, and what
-/// one click would clean — and a row of controls. The figure and the button
+/// One plain surface, divided by hairlines: how full the disk is, what one
+/// click would clean, and a row of controls. The figure and the button
 /// describe the same thing: the number is what Clean Up would free with its
 /// defaults, so nothing here has to be read twice to be understood.
 struct PopoverView: View {
@@ -21,28 +20,30 @@ struct PopoverView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        GlassGroup(spacing: 10) {
-            VStack(spacing: 10) {
-                diskCard
-                cleanCard
-                footer
-            }
-            .padding(12)
+        VStack(spacing: 0) {
+            disk
+                .padding(16)
+            Divider()
+            cleaning
+                .padding(16)
+            Divider()
+            footer
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
         }
-        .frame(width: 330)
+        .frame(width: 320)
         .background(WindowReader(window: $panelWindow))
-        // Its own backdrop rather than the menu bar window's bare glass.
-        // Bare, whatever page was behind the panel showed through the text;
-        // and the cards need something behind them to be glass over.
+        // Its own surface rather than the menu bar window's bare glass, which
+        // let whatever page was behind the panel show through the text.
         .background(Backdrop())
     }
 
     // MARK: - Disk
 
-    private var diskCard: some View {
-        PanelCard {
+    private var disk: some View {
+        Group {
             if let space = monitor.space {
-                let tint: Color = monitor.isLow ? .orange : .accentColor
+                let tint = monitor.isLow ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary.opacity(0.55))
                 VStack(spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(space.volumeName)
@@ -55,7 +56,7 @@ struct PopoverView: View {
                         Spacer(minLength: 8)
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(ByteFormat.string(space.strictlyFree))
-                                .font(.system(.title2, design: .rounded).weight(.semibold))
+                                .font(.title3.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(monitor.isLow ? .orange : .primary)
                             Text("free")
@@ -87,8 +88,8 @@ struct PopoverView: View {
 
     // MARK: - What Clean Up would do
 
-    private var cleanCard: some View {
-        PanelCard {
+    private var cleaning: some View {
+        Group {
             if survey.findings.isEmpty {
                 HStack(spacing: 8) {
                     if survey.isScanning { ProgressView().controlSize(.small) }
@@ -109,9 +110,9 @@ struct PopoverView: View {
                         // is an unknown, not a zero.
                         let known = !proposal.trashIsUnreadable
                         HStack(spacing: 10) {
-                            Image(systemName: known ? "sparkles" : "checkmark.circle")
+                            Image(systemName: "checkmark.circle")
                                 .font(.title2)
-                                .foregroundStyle(known ? .green : .secondary)
+                                .foregroundStyle(.secondary)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(known ? "All clean" : "Caches are clean").font(.headline)
                                 Text(emptyCaption(for: proposal))
@@ -123,7 +124,7 @@ struct PopoverView: View {
                     } else {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(ByteFormat.string(proposal.bytes(enabling: CleanupProposal.defaultGroups)))
-                                .font(.system(size: 34, weight: .semibold, design: .rounded))
+                                .font(Look.figure(34))
                                 .monospacedDigit()
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.6)
@@ -135,13 +136,13 @@ struct PopoverView: View {
 
                         // Opens the review. Nothing is touched by this click.
                         Button(action: leaving(state.reviewCleanup)) {
-                            Label("Clean Up…", systemImage: "sparkles")
+                            Text("Clean Up…")
                                 .fontWeight(.medium)
                                 .frame(maxWidth: .infinity)
                         }
-                        .primaryActionStyle()
+                        .buttonStyle(.borderedProminent)
                         .controlSize(.large)
-                        .disabled(survey.isScanning || !state.cleanup.isIdle)
+                        .disabled(survey.isScanning || !state.isFree)
                     }
 
                     // The same review, where these are switches that start off.
@@ -152,7 +153,7 @@ struct PopoverView: View {
                             action: leaving(state.reviewCleanup)
                         )
                         // Same review as Clean Up, so the same guard.
-                        .disabled(survey.isScanning || !state.cleanup.isIdle)
+                        .disabled(survey.isScanning || !state.isFree)
                     }
                     // Without this the clean-up can only move things to the
                     // Trash, and nothing on the panel would say why the free
@@ -176,8 +177,11 @@ struct PopoverView: View {
             Button(action: leaving { state.openWindow() }) {
                 Label("Open Winnow", systemImage: "macwindow")
                     .font(.callout)
+                    .padding(.horizontal, 4)
+                    .frame(height: 30)
+                    .contentShape(.rect)
             }
-            .secondaryActionStyle()
+            .buttonStyle(.plain)
             .keyboardShortcut("o")
 
             Spacer()
@@ -189,14 +193,13 @@ struct PopoverView: View {
             } else {
                 RoundButton(symbol: "arrow.clockwise", help: "Scan Again", action: survey.refresh)
                     .keyboardShortcut("r")
-                    .disabled(!state.cleanup.isIdle)
+                    .disabled(!state.isFree)
             }
             RoundButton(symbol: "power", help: "Quit Winnow") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
                 // The delegate would hold the quit anyway; this says so first.
-                .disabled(state.cleanup.isRunning)
+                .disabled(state.isRemoving)
         }
-        .padding(.horizontal, 2)
     }
 
     /// Wraps an action that opens something else — the window, the review,
@@ -223,21 +226,8 @@ struct PopoverView: View {
     }
 }
 
-/// A card sized for the panel.
-private struct PanelCard<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        content
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassCard(cornerRadius: 18)
-    }
-}
-
-/// What the figure is made of: one bar in the groups' own colours, and their
-/// names under it on one line. Sizes are in the tooltip and in the review.
-/// The same colours the review sheet uses for the same groups.
+/// What the figure is made of: one bar from dark to light, and the names
+/// under it on one line. Sizes are in the tooltip and in the review.
 private struct GroupBar: View {
     let buckets: [CleanupProposal.Bucket]
 
@@ -248,20 +238,20 @@ private struct GroupBar: View {
                 HStack(spacing: Breakdown.gap) {
                     ForEach(Array(buckets.enumerated()), id: \.element.id) { index, bucket in
                         Rectangle()
-                            .fill(bucket.group.tint)
+                            .fill(Look.step(index))
                             .frame(width: widths[index])
                     }
                 }
                 .clipShape(.capsule)
             }
-            .frame(height: 8)
+            .frame(height: 6)
             .accessibilityHidden(true)
 
             HStack(spacing: 12) {
-                ForEach(buckets) { bucket in
+                ForEach(Array(buckets.enumerated()), id: \.element.id) { index, bucket in
                     HStack(spacing: 5) {
                         Circle()
-                            .fill(bucket.group.tint)
+                            .fill(Look.step(index))
                             .frame(width: 7, height: 7)
                         Text(name(of: bucket))
                     }
@@ -326,7 +316,6 @@ private struct RoundButton: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .glassControl()
         .help(help)
         .accessibilityLabel(help)
     }

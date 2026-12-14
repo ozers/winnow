@@ -199,14 +199,14 @@ public struct TargetSurvey: Sendable {
     /// through by exact prefix and nothing else — the exception list cannot be
     /// widened by a catalog entry.
     private static let cacheExceptions: [String] = [
-        "~/Library/Application Support/Code/Cache",
-        "~/Library/Application Support/Code/CachedData",
-        "~/Library/Application Support/Code/CachedExtensionVSIXs",
-        "~/Library/Application Support/Code/Code Cache",
-        "~/Library/Application Support/Code/GPUCache",
         "~/Library/Application Support/Adobe/Common/Media Cache Files",
         "~/Library/Application Support/Adobe/Common/Media Cache",
-    ]
+        "~/Library/Application Support/Google/Chrome/OptGuideOnDeviceModel",
+        "~/Library/Application Support/Google/GoogleUpdater/crx_cache",
+        "~/Library/Application Support/Claude/vm_bundles",
+    ] + Catalog.editorsBuiltOnVSCode.flatMap { editor in
+        Catalog.editorCacheFolders.map { "~/Library/Application Support/\(editor)/\($0)" }
+    }
 
     static func isCacheException(_ path: String) -> Bool {
         cacheExceptions.contains { ProtectedPaths.expand($0) == path }

@@ -44,6 +44,11 @@ enum AppSnapshots {
         let findings = demo ? demoFindings() : TargetSurvey().run(targets: Catalog.onThisMac())
         let readings = demo ? [] : RefillReading.all(in: findings, ledger: RefillLedger.load())
 
+        // Reads only, as everything here does. `WINNOW_SNAPSHOT_PROJECTS`
+        // names a folder to look in instead of the usual ones.
+        let projectFolder = ProcessInfo.processInfo.environment["WINNOW_SNAPSHOT_PROJECTS"]
+        let builds = demo ? demoProjects() : ProjectScanner().scan(projectFolder.map { [$0] } ?? ProjectFolders().all)
+
         func state(cleanup: CleanupModel = CleanupModel()) -> AppState {
             let monitor = SpaceMonitor()
             if demo, let space = demoSpace() {
@@ -54,13 +59,14 @@ enum AppSnapshots {
             return AppState(
                 monitor: monitor,
                 survey: SurveyModel(findings: findings, refillReadings: readings, finishedAt: .now),
-                cleanup: cleanup
+                cleanup: cleanup,
+                projects: ProjectsModel(report: builds, folders: demo ? demoFolders() : ProjectFolders(), suggestions: demo ? [] : ["/Volumes/Work/repos"])
             )
         }
 
         // The popover.
-        // In a real window, over a picture, and captured from the window
-        // server: glass is composited there, and `ImageRenderer` draws none.
+        // In a real window, captured from the window server, because its
+        // button is the system's and `ImageRenderer` would not draw it.
         for scheme in [ColorScheme.light, .dark] {
             renderPanel(PopoverView(state: state()), named: "popover-\(name(scheme))", scheme: scheme, in: base)
         }
@@ -73,6 +79,10 @@ enum AppSnapshots {
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         watch.cancel()
         FileHandle.standardError.write(Data("space watch: \(watched.freeing == nil ? "NO READING" : "ok")\n".utf8))
+
+        // The projects' deletion, for real, on a project made here for it:
+        // asked, confirmed and carried out by the model the app uses.
+        FileHandle.standardError.write(Data("project removal: \(exerciseProjectRemoval())\n".utf8))
 
         // The clean-up sheet's states.
         let proposal = CleanupProposal(findings: findings)
@@ -190,9 +200,26 @@ enum AppSnapshots {
             )
         }
 
+        // The projects' question and what follows it. Nothing is carried out:
+        // the plans are built to be drawn.
+        let planned = builds.builds.filter { $0.isIdle() }.map { ProjectsModel.Planned(build: $0, plan: ProjectScanner.plan(for: [$0])) }
+        var questions: [(String, ProjectsModel.Removal)] = [
+            ("projects-running", .running(project: "storefront", done: 3, total: 8)),
+            ("projects-finished-SYNTHETIC", .finished(.init(
+                disks: [.init(name: "Work", freed: 18_900_000_000)], removedCount: 8, removedBytes: 19_100_000_000, keptReleases: 2,
+                notes: ["storefront: left alone, in use or changed since the question"]
+            ))),
+        ]
+        if !planned.isEmpty {
+            questions.append(("projects-confirm", .confirming(planned, skipped: [])))
+        }
+        for (name, removal) in questions {
+            render(ProjectsSheet(projects: ProjectsModel(removal: removal)), width: 460, named: name, scheme: .light, in: base)
+        }
+
         // The window: the overview, then the largest item and an advice-only
         // one, since those two detail layouts differ.
-        var panes: [(String, Pane)] = [("window-overview", .overview)]
+        var panes: [(String, Pane)] = [("window-overview", .overview), ("window-projects", .projects)]
         let survey = state().survey
         if let largest = survey.lasting.first {
             panes.append(("window-item", .finding(largest.target.key)))
@@ -210,11 +237,14 @@ enum AppSnapshots {
         }
         // The sizes that break layouts: as small as the window goes, with the
         // sidebar dragged as wide as it goes, and much wider than designed for.
-        for (name, pane) in panes.prefix(2) {
+        for (name, pane) in panes.prefix(3) {
             renderWindow(state(), showing: pane, named: "\(name)-narrow", scheme: .dark, size: NSSize(width: 100, height: 100), in: base)
             renderWindow(state(), showing: pane, named: "\(name)-narrow-wide-sidebar", scheme: .dark, size: NSSize(width: 100, height: 100), sidebarWidth: 600, in: base)
             renderWindow(state(), showing: pane, named: "\(name)-wide", scheme: .dark, size: NSSize(width: 1500, height: 900), in: base)
         }
+
+        // All of the projects page at once, down to where it looks.
+        renderWindow(state(), showing: .projects, named: "window-projects-tall", scheme: .light, size: NSSize(width: 900, height: 2400), in: base)
 
         // The same panes with "More…" open.
         expandsMore = true
@@ -263,6 +293,34 @@ enum AppSnapshots {
         .sorted { $0.total.reclaimable > $1.total.reclaimable }
     }
 
+    /// No folders at all: the names of the real ones are nobody's business.
+    private static func demoFolders() -> ProjectFolders {
+        let nowhere = NSTemporaryDirectory() + "winnow-demo-\(UUID().uuidString)"
+        return ProjectFolders(url: URL(fileURLWithPath: nowhere + "/projects.json"), home: nowhere)
+    }
+
+    private static func demoProjects() -> ProjectScanner.Report {
+        let samples: [(String, String, Int64, Double, [String])] = [
+            ("storefront/build", "flutter.build", 6_400_000_000, 34, ["build/ios/ipa/Storefront.ipa", "build/ios/archive/Runner.xcarchive"]),
+            ("weather/build", "flutter.build", 4_100_000_000, 61, []),
+            ("raytracer/target", "rust.target", 3_300_000_000, 120, []),
+            ("notes/.build", "swift.build", 1_900_000_000, 45, []),
+            ("blog/node_modules", "node.modules", 920_000_000, 210, []),
+            ("dashboard/node_modules", "node.modules", 1_200_000_000, 2, []),
+            ("dashboard/.next", "web.build", 640_000_000, 2, []),
+        ]
+        return ProjectScanner.Report(builds: samples.compactMap { path, kind, bytes, days, kept in
+            guard let kind = BuildKind.all.first(where: { $0.id == kind }) else { return nil }
+            var size = ByteTotal()
+            size.reclaimable = bytes
+            let root = NSHomeDirectory() + "/Developer/"
+            return ProjectBuild(
+                path: root + path, kind: kind, parts: [(root + path, size)], kept: kept.map { root + "storefront/" + $0 },
+                lastUsed: Date().addingTimeInterval(-days * 86_400), disk: "Macintosh HD", isOnHomeDisk: true
+            )
+        })
+    }
+
     /// A 500 GB disk with room to spare. The volume is asked only so the
     /// value can be built; every figure in it is then replaced.
     private static func demoSpace() -> VolumeSpace? {
@@ -272,6 +330,41 @@ enum AppSnapshots {
         space.strictlyFree = 61_200_000_000
         space.availableForImportantUsage = 64_900_000_000
         return space
+    }
+
+    /// Makes a small project in a temporary folder, has the model delete its
+    /// build folder, and checks what is left.
+    private static func exerciseProjectRemoval() -> String {
+        let files = FileManager.default
+        let made = files.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("winnow-snapshot-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: made) }
+        let build = made.appendingPathComponent("app/build")
+        do {
+            try files.createDirectory(at: build.appendingPathComponent("ios/ipa"), withIntermediateDirectories: true)
+            try files.createDirectory(at: build.appendingPathComponent("cache"), withIntermediateDirectories: true)
+            try Data("name: app".utf8).write(to: made.appendingPathComponent("app/pubspec.yaml"))
+            try Data(repeating: 1, count: 100_000).write(to: build.appendingPathComponent("cache/out.o"))
+            try Data(repeating: 1, count: 100_000).write(to: build.appendingPathComponent("ios/ipa/app.ipa"))
+        } catch { return "could not be set up" }
+
+        func wait(until done: () -> Bool) {
+            for _ in 0..<200 where !done() { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        }
+        let report = ProjectScanner().scan([made.path])
+        guard let found = report.builds.first else { return "NOT FOUND" }
+        let model = ProjectsModel(report: report)
+        // Just made, so it is not idle and has to be ticked by hand.
+        guard model.chosen.isEmpty else { return "TICKED A NEW BUILD" }
+        model.toggle(found)
+        model.askToDelete()
+        wait { if case .confirming = model.removal { return true } else { return false } }
+        guard files.fileExists(atPath: build.path + "/cache/out.o") else { return "DELETED BEFORE THE ANSWER" }
+        model.delete()
+        wait { if case .finished = model.removal { return true } else { return false } }
+        guard case .finished(let outcome) = model.removal, outcome.removedCount == 1 else { return "DID NOT FINISH" }
+        guard !files.fileExists(atPath: build.path + "/cache") else { return "LEFT THE BUILD" }
+        guard files.fileExists(atPath: build.path + "/ios/ipa/app.ipa") else { return "LOST THE RELEASE" }
+        return "ok"
     }
 
     private static func name(_ scheme: ColorScheme) -> String {
@@ -304,27 +397,12 @@ enum AppSnapshots {
 
     // MARK: - The panel, over something
 
-    /// Hosts a view in a borderless window on top of a busy backdrop, so what
-    /// the glass does to what is behind it can be seen. It stands in for the
-    /// menu bar window, which a script cannot open; the system's own panel
+    /// Hosts a view in a borderless window over a plain grey, standing in for
+    /// the desktop. It takes the place of the menu bar window, which a script cannot open; the system's own panel
     /// chrome is not part of the picture.
     private static func renderPanel(_ content: some View, named name: String, scheme: ColorScheme, in base: URL) {
         _ = NSApplication.shared
-        let backdrop = LinearGradient(
-            colors: [.orange, .pink, .purple, .blue, .teal],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .overlay {
-            // Hard edges and text, the things that bleed through glass worst.
-            VStack(spacing: 14) {
-                ForEach(0..<9, id: \.self) { row in
-                    Text("The quick brown fox jumps over the lazy dog")
-                        .font(.system(size: 15, weight: row.isMultiple(of: 2) ? .bold : .regular))
-                        .foregroundStyle(row.isMultiple(of: 3) ? .black : .white)
-                }
-            }
-        }
+        let backdrop = (scheme == .dark ? Color(white: 0.05) : Color(white: 0.82))
         let host = NSHostingController(rootView:
             ZStack {
                 backdrop

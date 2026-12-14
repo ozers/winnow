@@ -31,6 +31,10 @@ struct OverviewPane: View {
                 reclaimable
             }
 
+            Card(padding: 14) {
+                ProjectsLink(projects: state.projects) { state.navigation.selection = .projects }
+            }
+
             // Only what came back. Seven rows of "nothing back" are seven
             // rows of nothing; each item's own page still has its reading.
             let returned = survey.refillReadings.filter { $0.observation.returned > 0 }
@@ -67,7 +71,7 @@ struct OverviewPane: View {
                             .lineLimit(1)
                         Spacer(minLength: 8)
                         Button("Grant Access…", action: AppState.shared.requestFullDiskAccess)
-                            .secondaryActionStyle()
+                            .buttonStyle(.bordered)
                     }
                 }
             }
@@ -147,15 +151,17 @@ struct OverviewPane: View {
                 // figure lost and broke across two lines.
                 VStack(alignment: .leading, spacing: 0) {
                     Text(ByteFormat.string(survey.reclaimableTotal))
-                        .font(.system(size: 40, weight: .semibold, design: .rounded))
+                        .font(Look.figure(40))
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
-                    Text("can be freed, and stays freed")
-                        .font(.title3)
+                    // Two figures that are easy to take for one: all there
+                    // is, and what the button does without being told more.
+                    Text("can be freed, \(ByteFormat.string(survey.proposal.bytes(enabling: CleanupProposal.defaultGroups))) of it by Clean Up")
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
+                        .help("The rest is yours to decide: things that hold data, or that their app will download again.")
                 }
                 Breakdown(
                     findings: survey.lasting,
@@ -167,15 +173,52 @@ struct OverviewPane: View {
     }
 }
 
+/// The way to the projects, with their own figure: it is not part of the one
+/// above, because it can be on another disk and is deleted another way.
+private struct ProjectsLink: View {
+    let projects: ProjectsModel
+    let open: () -> Void
+
+    private var detail: String {
+        guard let report = projects.report else { return projects.isLooking ? "Looking…" : "Not counted above" }
+        let idle = report.builds.filter { $0.isIdle() }.reduce(Int64(0)) { $0 + $1.total.reclaimable }
+        return idle > 0 ? "\(ByteFormat.string(idle)) idle" : "Nothing idle"
+    }
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 10) {
+                Image(systemName: Pane.projectsSymbol)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18)
+                Text("Build output in projects")
+                    .lineLimit(1)
+                Spacer(minLength: 12)
+                Text(detail)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .help("Not counted in the figure above. Idle means not built, committed to or in use for two weeks.")
+    }
+}
+
 /// What the reclaimable figure is made of: one bar, the three largest items
-/// in colour, the rest gathered into "N more". Every item is in the sidebar;
+/// from dark to light, the rest gathered into "N more". Every item is in the sidebar;
 /// this is the shape of it, not a second list.
 struct Breakdown: View {
     let findings: [Finding]
     let total: Int64
     let select: (String) -> Void
 
-    private static let palette: [Color] = [.blue, .purple, .pink]
+    private static let named = 3
     /// Between segments. `widths(for:in:)` subtracts it, so a bar drawn
     /// from those widths must lay them out with exactly this spacing.
     static let gap: CGFloat = 2
@@ -191,24 +234,24 @@ struct Breakdown: View {
     }
 
     private var slices: [Slice] {
-        let top = findings.prefix(Self.palette.count)
+        let top = findings.prefix(Self.named)
         var slices = top.enumerated().map { index, finding in
             Slice(
                 id: finding.target.key,
                 title: finding.target.title,
                 bytes: finding.total.reclaimable,
-                color: Self.palette[index],
+                color: Look.step(index),
                 key: finding.target.key
             )
         }
-        let rest = findings.dropFirst(Self.palette.count)
+        let rest = findings.dropFirst(Self.named)
         let restBytes = rest.reduce(0) { $0 + $1.total.reclaimable }
         if restBytes > 0 {
             slices.append(Slice(
                 id: "other",
                 title: "\(rest.count) more",
                 bytes: restBytes,
-                color: .gray,
+                color: Look.step(Self.named),
                 key: nil
             ))
         }
@@ -251,7 +294,7 @@ struct Breakdown: View {
                 }
                 .clipShape(.capsule)
             }
-            .frame(height: 14)
+            .frame(height: 10)
             .accessibilityHidden(true)
 
             // As many columns as fit, so a narrow window gets one column of
@@ -266,7 +309,7 @@ struct Breakdown: View {
                         if let key = slice.key { select(key) }
                     } label: {
                         HStack(spacing: 8) {
-                            Circle().fill(slice.color).frame(width: 9, height: 9)
+                            Circle().fill(slice.color).frame(width: 8, height: 8)
                             Text(slice.title).lineLimit(1)
                             Spacer(minLength: 6)
                             Text(ByteFormat.string(slice.bytes))

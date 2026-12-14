@@ -149,6 +149,18 @@ public struct Target: Sendable, Identifiable {
         case leftover(bundleID: String, confidence: Leftovers.Confidence, lastModified: Date, match: Leftovers.Match = .bundleID)
     }
 
+    /// A newer version of the same thing has replaced this one, and nothing
+    /// is running it. The only kind of found item a clean-up includes by
+    /// default: what it was for is still here.
+    public var isSuperseded: Bool
+
+    /// Apps that must not be running while this is removed, by bundle name.
+    public var quitFirst: [String]
+
+    /// The one of ``quitFirst`` that is running, when this was looked up.
+    /// Nothing plans or removes the item while this is set.
+    public var openApp: String?
+
     public var isLeftover: Bool {
         if case .leftover = origin { return true }
         return false
@@ -165,7 +177,9 @@ public struct Target: Sendable, Identifiable {
         consequence: String,
         preservesContainer: Bool = true,
         cleanupCommand: String? = nil,
-        origin: Origin = .catalog
+        origin: Origin = .catalog,
+        isSuperseded: Bool = false,
+        quitFirst: [String] = []
     ) {
         self.key = key
         self.title = title
@@ -178,5 +192,7 @@ public struct Target: Sendable, Identifiable {
         self.preservesContainer = preservesContainer
         self.cleanupCommand = cleanupCommand
         self.origin = origin
+        self.isSuperseded = isSuperseded
+        self.quitFirst = quitFirst
     }
 }

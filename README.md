@@ -49,6 +49,10 @@ honest one.
 - 🛡️ **Is careful about deleting.** It removes only what you approved, checks
   each path's identity before acting on it, and never touches a set of
   protected folders.
+- 🏗️ **Clears build output out of your projects.** `build`, `node_modules`,
+  `.next`, `target`, `Pods`: often tens of gigabytes, in projects you haven't
+  opened for months. Winnow finds what is idle, on any disk, and keeps the
+  archives and debug symbols of what you shipped.
 - 🧩 **Finds app caches nobody lists.** Slack, Notion, Linear, Discord, VS
   Code and every other app built on Chromium keep hundreds of megabytes of
   cache next to your sign-in and settings. Winnow tells the two apart.
@@ -115,16 +119,20 @@ is under *More…*. **Large Folders** maps what Winnow can't explain, and
 **Checkup** runs the same read-only checks as `winnow doctor`, with each fix
 as a command to copy.
 
+**Projects** lists what builds left in your projects and ticks the ones not
+used for two weeks. See [Build output in projects](#build-output-in-projects).
+
 **Clean Up** measures again, then asks about kinds of things, not every row:
 
 | Switch | What it is | What you lose |
 |---|---|---|
 | **Caches** | refilled by their own tool, unprompted | nothing |
 | **Build caches** | downloaded again at your next build | a slower next build |
+| **Old versions** | a newer one has replaced them and nothing runs them | nothing |
 | **Empty the Trash** | what actually frees the space | what was already in the Trash |
 
-All three start on. Things only you can judge, such as simulator data and
-virtual devices, appear under *Only if you say so*. They're never switched on
+All four start on. Things only you can judge, such as simulator data,
+virtual devices and Chrome's on-device AI model, appear under *Only if you say so*. They're never switched on
 for you. The button says **Clean Up & Empty Trash** whenever emptying the
 Trash is part of the click, because that part can't be undone.
 
@@ -133,6 +141,7 @@ Trash is part of the click, because that part can't be undone.
 ```bash
 winnow space      # free space, in the three senses macOS means it
 winnow targets    # measure known developer caches and build products
+winnow projects   # build output in your projects; --apply deletes the idle ones
 winnow leftovers  # what removed apps left in ~/Library
 winnow map        # big folders Winnow can't explain; removes nothing
 winnow scan PATH  # total any directory tree
@@ -147,7 +156,7 @@ winnow doctor     # check Spotlight, free space, background items, home folder; 
   1,08 GB  [safe]    Application caches
     557 MB [rebuild] Puppeteer browser builds
 
-21,59 GB would be freed, and stay freed, across 11 items.
+21,59 GB can be freed across 11 items.
 
 Only their own tools can clear these safely:
   Unused Docker images, containers and build cache  docker system prune
@@ -171,6 +180,39 @@ winnow clean --apply --permanent # carry it out, deleted outright
 
 No flag cleans everything. Anything only you can judge has to be named with
 `--only`.
+
+## Build output in projects
+
+<p align="center"><img src="docs/images/projects.png" width="560" alt="The Projects page: how much build output is selected, and each project's share with a tick"></p>
+
+```bash
+winnow projects                        # list it; ● marks what is idle
+winnow projects --add /Volumes/Work    # also look here from now on
+winnow projects --apply                # delete the idle ones
+winnow projects --only PATH --apply    # delete this one, idle or not
+```
+
+Winnow looks in the usual places in your home folder (`~/Developer`,
+`~/Projects`, `~/repos` and so on), in checkouts directly in it, and in the
+folders you add. Those can be on another disk; its total is kept apart from
+your Mac's.
+
+- **A name proves nothing.** `build` counts only next to a `pubspec.yaml` or a
+  Gradle file, `node_modules` next to a `package.json`, `target` only with
+  Cargo's or Maven's own marks inside. A folder with files committed to git is
+  left out, and so is one git can't answer for.
+- **Releases stay.** `flutter build` leaves the App Store archive in the same
+  folder as gigabytes of object files. `.xcarchive`, `.ipa`, `.aab`, release
+  `.apk`, dSYMs, `mapping.txt` and Dart symbol files are kept, because without
+  them a shipped version's crash reports can't be read. Everything around them
+  goes.
+- **Idle** means no build, commit or checkout for 14 days, no program at work
+  in the project, and, for packages, a lockfile to bring back the same ones.
+  Only those are ticked for you.
+- **It is deleted at once, not moved to the Trash.** A command makes it again,
+  and on an external disk the Trash would keep the space. The question says
+  so. Every folder is checked again right before it goes: one that a build has
+  started in, or where a release has appeared, is left alone.
 
 ## Leftovers from removed apps
 
@@ -297,9 +339,17 @@ Antigravity) install an extension update next to the version it replaces.
 They mark the old folder in `extensions/.obsolete` and drop it from
 `extensions/extensions.json`, then often never delete it. An AI extension that
 updates weekly leaves about a gigabyte a month behind. Winnow lists a folder
-only when both of those files agree it was replaced. It's offered under
-*Only if you say so*, because a window opened before the update may still be
-running the old version until it reloads.
+only when both of those files agree it was replaced. While the editor is open
+they are offered under *Only if you say so*, because a window opened before
+the update may still be running the old version until it reloads; once it's
+closed they are part of *Old versions*.
+
+### Old versions of command-line tools
+
+Claude Code keeps every version it updates from, about 350 MB each. Winnow
+lists the ones older than the version your `claude` command runs, except any
+that is running. A Codex runtime install that was cut short is listed once a
+finished, newer one is next to it and a week has passed.
 
 ## iPhone and iPad backups
 
@@ -397,7 +447,10 @@ does: builds finish, caches come back, a folder becomes a symlink.
   reached by any rule, and a test checks that.
 - **Only the disk your home folder is on.** A cache on an external drive is
   named but not counted or cleaned: removing it frees nothing on this Mac, and
-  it would go to that drive's own Trash, which Winnow doesn't empty.
+  it would go to that drive's own Trash, which Winnow doesn't empty. Build
+  output in projects is the exception, with its own page and its own question.
+- **An app that is using something is quit first.** Claude's virtual machine,
+  for one, is neither offered nor removed while Claude is open.
 - **Tools that keep their own records get their command, not deletion.** For
   Docker, `simctl`, `go` and `pub`, Winnow prints the command instead of
   deleting their folders.
@@ -477,7 +530,8 @@ Sources/
     Model/          byte totals that carry their own uncertainty
     Catalog/        what's cleanable, what it costs, how it comes back
     Delete/         plans, digests, detach-then-delete
-    AppCaches/      Chromium and sandboxed app caches found on this Mac
+    AppCaches/      Chromium and sandboxed app caches, replaced versions
+    Projects/       build output in projects, and the releases that stay
     Backups/        iPhone and iPad backups
     Map/            the large-folder map
     Leftovers/      what removed apps left behind, launch agents included
@@ -501,7 +555,8 @@ Scripts/bundle.sh --open
 
 You can't script the menu bar panel open, so the app comes with a snapshot
 harness. It renders the panel, every state of the clean-up sheet and the
-window, in light and dark, with real data:
+window, in light and dark, with real data, and runs one real deletion on a
+project it makes for the purpose:
 
 ```bash
 WINNOW_SNAPSHOT_DIR=/tmp/snaps .build/debug/WinnowApp

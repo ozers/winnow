@@ -16,7 +16,7 @@ struct Winnow: ParsableCommand {
         Only `winnow clean` removes anything, and it previews by default.
         """,
         version: "0.1.0",
-        subcommands: [Space.self, Targets.self, Leftovers.self, Map.self, Scan.self, Clean.self, Doctor.self],
+        subcommands: [Space.self, Targets.self, Leftovers.self, Map.self, Projects.self, Scan.self, Clean.self, Doctor.self],
         defaultSubcommand: Targets.self
     )
 }
@@ -74,7 +74,9 @@ struct Targets: ParsableCommand {
         let threshold = Int64(minMB) * 1_000_000
 
         FileHandle.standardError.write(Data("scanning…\n".utf8))
-        let findings = survey.run()
+        // What is found on this Mac as well as what the catalog names: app
+        // caches, old versions, backups. Leftovers have their own command.
+        let findings = survey.run(targets: Catalog.onThisMac().filter { !$0.isLeftover })
 
         // One place computes the split; the app reads the same type.
         let totals = SurveyTotals(findings, atLeast: all ? 0 : threshold)
@@ -118,7 +120,7 @@ struct Targets: ParsableCommand {
             print("Nothing above \(minMB) MB. Try --min-mb 0 --all.")
         } else {
             print("")
-            print("\(Format.styled(Format.bytes(totals.lasting), Format.bold)) would be freed, and stay freed, across \(totals.lastingCount) items.")
+            print("\(Format.styled(Format.bytes(totals.lasting), Format.bold)) can be freed across \(totals.lastingCount) items.")
             if totals.returning > 0 {
                 let one = totals.returningCount == 1
                 let subject = one ? "1 item that refills" : "\(totals.returningCount) items that refill"

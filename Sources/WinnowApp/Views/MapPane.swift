@@ -53,7 +53,7 @@ struct MapPane: View {
 
     private var header: some View {
         HStack(spacing: 14) {
-            IconTile(symbol: "square.grid.3x3.topleft.filled", tint: .indigo)
+            IconTile(symbol: "square.grid.2x2")
             VStack(alignment: .leading, spacing: 2) {
                 Text("Large Folders")
                     .font(.title2.weight(.semibold))
@@ -77,7 +77,7 @@ struct MapPane: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(ByteFormat.string(map.listed))
-                        .font(.system(.title, design: .rounded).weight(.semibold))
+                        .font(Look.figure(24))
                         .monospacedDigit()
                     Text("in \(map.entries.count) folder\(map.entries.count == 1 ? "" : "s")")
                         .foregroundStyle(.secondary)

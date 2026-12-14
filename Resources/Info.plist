@@ -31,6 +31,8 @@
 	<string>Winnow measures folder sizes to report what deleting them would free. It does not read file contents.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>Winnow measures folder sizes to report what deleting them would free. It does not read file contents.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Winnow looks for build output in the project folders you keep on this disk.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
 	<string>Winnow measures folder sizes to report what deleting them would free. It does not read file contents.</string>
 </dict>

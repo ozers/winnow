@@ -66,7 +66,7 @@ struct SpaceHeaderView: View {
             let purgeableWidth = space.purgeable > 0 ? max(rawPurgeable, 2) : 0
 
             HStack(spacing: 0) {
-                Rectangle().fill(isLow ? Color.orange : Color.accentColor)
+                Rectangle().fill(isLow ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary.opacity(0.55)))
                     .frame(width: usedWidth)
                 Rectangle().fill(.tertiary)
                     .frame(width: purgeableWidth)
@@ -74,6 +74,6 @@ struct SpaceHeaderView: View {
             }
             .clipShape(.capsule)
         }
-        .frame(height: isProminent ? 10 : 6)
+        .frame(height: isProminent ? 8 : 6)
     }
 }

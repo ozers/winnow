@@ -7,15 +7,6 @@ import WinnowKit
 // picks a symbol, a colour and three words for each.
 
 extension Tier {
-    var tint: Color {
-        switch self {
-        case .regenerating: return .green
-        case .rebuildCost: return .blue
-        case .explicit: return .orange
-        case .userDecision: return .gray
-        }
-    }
-
     var symbol: String {
         switch self {
         case .regenerating: return "arrow.triangle.2.circlepath"
@@ -64,14 +55,16 @@ extension Target {
         case "xcode", "swiftpm", "carthage", "cocoapods": return "hammer"
         case "simulator": return "iphone"
         case "android": return "smartphone"
-        case "flutter", "pub": return "square.stack.3d.up"
+        case "flutter", "pub", "dart": return "square.stack.3d.up"
         case "npm", "yarn", "pnpm", "bun", "pip", "uv", "python", "cargo", "go",
-             "gradle", "maven", "homebrew":
+             "gradle", "maven", "homebrew", "deno", "corepack", "prisma", "node-gyp", "poetry",
+             "precommit", "kotlin", "coursier", "composer", "golangci", "bazelisk":
             return "shippingbox"
-        case "playwright", "puppeteer", "browser", "electron": return "globe"
+        case "playwright", "puppeteer", "cypress", "browser", "chrome", "google", "electron": return "globe"
         case "docker": return "cube.box"
-        case "jetbrains", "vscode": return "chevron.left.forwardslash.chevron.right"
+        case "jetbrains", "vscode", "cursor", "windsurf", "kiro": return "chevron.left.forwardslash.chevron.right"
         case "huggingface", "ollama": return "brain"
+        case "claude", "codex": return key == "claude.vm" ? "desktopcomputer" : "clock.arrow.circlepath"
         case "trash": return "trash"
         case "saved-state": return "macwindow"
         case "leftover": return "app.dashed"
@@ -91,23 +84,22 @@ extension Finding {
     /// How this item is removed, in three words and a symbol.
     var removal: (label: String, symbol: String) {
         if isAdviceOnly { return ("Its own tool", "wrench.and.screwdriver") }
-        if !CleanupProposal(findings: [self]).isEmpty { return ("Clean Up", "sparkles") }
+        if !CleanupProposal(findings: [self]).isEmpty { return ("Clean Up", "checkmark.circle") }
         return ("Your say-so", "hand.tap")
     }
 }
 
-/// A target's symbol on a tinted square, the way System Settings draws one.
+/// A pane's symbol, on a quiet square.
 struct IconTile: View {
     let symbol: String
-    let tint: Color
-    var size: CGFloat = 44
+    var size: CGFloat = 40
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: size * 0.45, weight: .medium))
-            .foregroundStyle(tint)
+            .font(.system(size: size * 0.45, weight: .regular))
+            .foregroundStyle(.secondary)
             .frame(width: size, height: size)
-            .background(tint.opacity(0.15), in: .rect(cornerRadius: size * 0.24))
+            .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: size * 0.24))
             .accessibilityHidden(true)
     }
 }
@@ -118,16 +110,15 @@ struct FactTile: View {
     let caption: String
     let value: String
     let symbol: String
-    var tint: Color = .secondary
     /// The sentence behind the value, for whoever hovers.
     var detail: String?
 
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: symbol)
-                .font(.title2)
-                .foregroundStyle(tint)
-                .frame(height: 26)
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .frame(height: 24)
             Text(value)
                 .font(.callout.weight(.medium))
                 .lineLimit(1)
@@ -163,7 +154,7 @@ struct MoreButton: View {
 /// A thin bar showing a share of something.
 struct ShareBar: View {
     let fraction: Double
-    var tint: Color = .accentColor
+    var tint = AnyShapeStyle(.tint)
 
     var body: some View {
         GeometryReader { geometry in
@@ -183,6 +174,7 @@ extension CleanupProposal.Group {
         case .trash: return "Empty the Trash"
         case .caches: return "Caches"
         case .rebuilds: return "Build caches"
+        case .superseded: return "Old versions"
         case .leftovers: return "Removed apps' leftovers"
         }
     }
@@ -192,16 +184,8 @@ extension CleanupProposal.Group {
         case .trash: return "trash"
         case .caches: return "arrow.triangle.2.circlepath"
         case .rebuilds: return "shippingbox"
+        case .superseded: return "clock.arrow.circlepath"
         case .leftovers: return "app.dashed"
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .trash: return .red
-        case .caches: return .green
-        case .rebuilds: return .blue
-        case .leftovers: return .purple
         }
     }
 
@@ -212,7 +196,7 @@ extension CleanupProposal.Group {
         switch self {
         case .trash:
             return "Can't be undone"
-        case .caches, .rebuilds:
+        case .caches, .rebuilds, .superseded:
             // One short line: past two names it would be cut off mid-word,
             // so the biggest is named and the rest counted.
             let titles = bucket.findings
@@ -224,60 +208,6 @@ extension CleanupProposal.Group {
             // The one thing to know before switching it on; which apps is
             // in the window's list.
             return "Data lost"
-        }
-    }
-}
-
-// MARK: - Liquid Glass
-
-// macOS 26 draws these with the system's glass. Earlier systems have no such
-// material, so each falls back to the plain fill or the standard prominent
-// button the app used before — the layout is the same either way.
-
-extension View {
-    /// A raised panel: glass where the system has it, a quiet fill where it
-    /// does not.
-    @ViewBuilder
-    func glassCard(cornerRadius: CGFloat) -> some View {
-        if #available(macOS 26.0, *) {
-            glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
-        } else {
-            background(Color.primary.opacity(0.06), in: .rect(cornerRadius: cornerRadius))
-        }
-    }
-
-    /// The one button a surface is about.
-    @ViewBuilder
-    func primaryActionStyle() -> some View {
-        if #available(macOS 26.0, *) {
-            buttonStyle(.glassProminent)
-        } else {
-            buttonStyle(.borderedProminent)
-        }
-    }
-
-    /// A small round control, such as the panel's rescan and quit buttons.
-    @ViewBuilder
-    func glassControl() -> some View {
-        if #available(macOS 26.0, *) {
-            glassEffect(.regular.interactive(), in: .circle)
-        } else {
-            background(Color.primary.opacity(0.06), in: .circle)
-        }
-    }
-}
-
-/// Groups glass shapes so the system blends and morphs them as one surface,
-/// and is simply its content where there is no glass.
-struct GlassGroup<Content: View>: View {
-    var spacing: CGFloat = 12
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        if #available(macOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) { content }
-        } else {
-            content
         }
     }
 }

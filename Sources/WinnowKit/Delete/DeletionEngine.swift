@@ -204,6 +204,11 @@ public struct DeletionEngine: Sendable {
         guard permitted.contains(removal.path) else {
             return .refused(.notInCatalog)
         }
+        // Opened since the plan was made. The engine's catalog was looked up
+        // for this run, so this is about now.
+        if let app = catalog.first(where: { $0.key == removal.targetKey })?.openApp {
+            return .refused(.appIsOpen(app))
+        }
         guard let current = Removal.identity(of: removal.path) else {
             return .refused(.alreadyGone)
         }

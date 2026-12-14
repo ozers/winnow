@@ -70,7 +70,7 @@ import Testing
     func defaults() throws {
         try withScratch { root in
             let proposal = CleanupProposal(findings: try fixture(root))
-            #expect(CleanupProposal.defaultGroups == [.caches, .trash, .rebuilds])
+            #expect(CleanupProposal.defaultGroups == [.caches, .trash, .rebuilds, .superseded])
             #expect(proposal.bytes(enabling: CleanupProposal.defaultGroups) == (10 + 20 + 160) * 1024)
 
             let plans = proposal.plans(enabling: CleanupProposal.defaultGroups)

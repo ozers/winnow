@@ -143,16 +143,14 @@ public enum Catalog {
                 """
         ),
         Target(
-            key: "flutter.build-dirs",
-            title: "Flutter project build output",
-            producer: "flutter build",
-            paths: [],
-            tier: .rebuildCost,
-            refill: .whenYouBuild,
-            regeneration: .command("flutter clean # then: flutter build"),
-            consequence: """
-                The build/ and .dart_tool/ directories inside each project. These live with your source, so Winnow finds them by scanning rather than at a fixed path, and reports them per project instead of cleaning them in bulk.
-                """
+            key: "dart.analysis",
+            title: "Dart analysis cache",
+            producer: "the Dart analysis server, for your editor",
+            paths: ["~/.dartServer/.analysis-driver"],
+            tier: .regenerating,
+            refill: .asYouWork,
+            regeneration: .automatic(detail: "analysed again when a project is opened"),
+            consequence: "The editor takes longer to show errors and completions the first time each Dart or Flutter project is opened again."
         ),
     ]
 
@@ -183,7 +181,7 @@ public enum Catalog {
             key: "yarn.cache",
             title: "Yarn cache",
             producer: "Yarn",
-            paths: ["~/Library/Caches/Yarn"],
+            paths: ["~/Library/Caches/Yarn", "~/.yarn/berry/cache"],
             tier: .regenerating,
             refill: .whenYouBuild,
             regeneration: .automatic(detail: "refilled on the next install"),
@@ -208,6 +206,56 @@ public enum Catalog {
             refill: .whenYouBuild,
             regeneration: .automatic(detail: "refilled on the next install"),
             consequence: "The next install downloads instead of reading from disk."
+        ),
+        Target(
+            key: "deno.cache",
+            title: "Deno cache",
+            producer: "Deno",
+            paths: ["~/Library/Caches/deno"],
+            tier: .regenerating,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "refilled when a script needs it"),
+            consequence: "Remote modules and npm packages are downloaded and compiled again on the next run."
+        ),
+        Target(
+            key: "corepack.cache",
+            title: "Corepack downloads",
+            producer: "Corepack, for pnpm and Yarn",
+            paths: ["~/.cache/node/corepack"],
+            tier: .regenerating,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "downloaded again when a project asks for it"),
+            consequence: "The pnpm or Yarn version a project pins is downloaded again the next time it is used."
+        ),
+        Target(
+            key: "prisma.engines",
+            title: "Prisma engines",
+            producer: "Prisma",
+            paths: ["~/.cache/prisma"],
+            tier: .regenerating,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "downloaded again by prisma generate"),
+            consequence: "The engine for each Prisma version is downloaded again on the next generate."
+        ),
+        Target(
+            key: "node-gyp.headers",
+            title: "Node.js headers",
+            producer: "node-gyp",
+            paths: ["~/Library/Caches/node-gyp"],
+            tier: .regenerating,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "downloaded again when a native module is built"),
+            consequence: "The next native module that has to be compiled downloads the headers first."
+        ),
+        Target(
+            key: "cypress.app",
+            title: "Cypress test runners",
+            producer: "Cypress",
+            paths: ["~/Library/Caches/Cypress"],
+            tier: .rebuildCost,
+            refill: .whenYouBuild,
+            regeneration: .command("npx cypress install"),
+            consequence: "Cypress does not start until its app is downloaded again, several hundred megabytes for each version."
         ),
         Target(
             key: "playwright.browsers",
@@ -258,11 +306,32 @@ public enum Catalog {
             key: "uv.cache",
             title: "uv cache",
             producer: "uv",
-            paths: ["~/Library/Caches/uv"],
+            // The first is where uv keeps it, on a Mac as on Linux.
+            paths: ["~/.cache/uv", "~/Library/Caches/uv"],
             tier: .regenerating,
             refill: .whenYouBuild,
-            regeneration: .command("uv cache clean"),
-            consequence: "The next resolve downloads again. Prefer the tool's own command so its index stays consistent."
+            regeneration: .automatic(detail: "refilled on the next install"),
+            consequence: "Packages are downloaded again on the next install. Environments you already have keep working."
+        ),
+        Target(
+            key: "poetry.cache",
+            title: "Poetry cache",
+            producer: "Poetry",
+            paths: ["~/Library/Caches/pypoetry/cache", "~/Library/Caches/pypoetry/artifacts"],
+            tier: .regenerating,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "refilled on the next install"),
+            consequence: "Packages are downloaded again on the next install. The virtual environments Poetry keeps next to this are not touched."
+        ),
+        Target(
+            key: "precommit.cache",
+            title: "pre-commit environments",
+            producer: "pre-commit",
+            paths: ["~/.cache/pre-commit"],
+            tier: .rebuildCost,
+            refill: .whenYouBuild,
+            regeneration: .command("pre-commit install-hooks"),
+            consequence: "The next commit in each project waits while its hooks are installed again."
         ),
         Target(
             key: "python.pycache",
@@ -284,7 +353,7 @@ public enum Catalog {
             key: "cargo.registry",
             title: "Cargo registry cache",
             producer: "Cargo",
-            paths: ["~/.cargo/registry/cache", "~/.cargo/registry/src"],
+            paths: ["~/.cargo/registry/cache", "~/.cargo/registry/src", "~/.cargo/git/checkouts", "~/.cargo/git/db"],
             tier: .rebuildCost,
             refill: .whenYouBuild,
             regeneration: .command("cargo fetch"),
@@ -324,6 +393,36 @@ public enum Catalog {
             refill: .whenYouBuild,
             regeneration: .automatic(detail: "refilled on the next build"),
             consequence: "The next Gradle build downloads dependencies and recompiles — often the slowest single rebuild on a developer Mac."
+        ),
+        Target(
+            key: "gradle.wrappers",
+            title: "Gradle versions",
+            producer: "the Gradle wrapper",
+            paths: ["~/.gradle/wrapper/dists"],
+            tier: .rebuildCost,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "downloaded again by ./gradlew"),
+            consequence: "The next build of each project downloads the Gradle version it asks for, about 150 MB each."
+        ),
+        Target(
+            key: "kotlin.native",
+            title: "Kotlin/Native toolchains",
+            producer: "Kotlin/Native",
+            paths: ["~/.konan"],
+            tier: .rebuildCost,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "downloaded again by the next Kotlin/Native build"),
+            consequence: "The next Kotlin Multiplatform build for iOS or desktop downloads its compiler and dependencies again, over a gigabyte."
+        ),
+        Target(
+            key: "coursier.cache",
+            title: "Coursier cache",
+            producer: "Coursier, for Scala tools",
+            paths: ["~/Library/Caches/Coursier"],
+            tier: .rebuildCost,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "refilled on the next build"),
+            consequence: "Scala dependencies are downloaded again on the next build."
         ),
         Target(
             key: "maven.repository",
@@ -399,6 +498,36 @@ public enum Catalog {
             consequence: "Bottles are downloaded again on the next install or upgrade."
         ),
         Target(
+            key: "composer.cache",
+            title: "Composer cache",
+            producer: "Composer",
+            paths: ["~/Library/Caches/composer"],
+            tier: .regenerating,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "refilled on the next install"),
+            consequence: "PHP packages are downloaded again on the next install."
+        ),
+        Target(
+            key: "golangci.cache",
+            title: "golangci-lint cache",
+            producer: "golangci-lint",
+            paths: ["~/Library/Caches/golangci-lint"],
+            tier: .regenerating,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "rebuilt on the next run"),
+            consequence: "The next lint of each project runs from scratch."
+        ),
+        Target(
+            key: "bazelisk.downloads",
+            title: "Bazel versions",
+            producer: "Bazelisk",
+            paths: ["~/Library/Caches/bazelisk"],
+            tier: .rebuildCost,
+            refill: .whenYouBuild,
+            regeneration: .automatic(detail: "downloaded again by bazelisk"),
+            consequence: "The next build downloads the Bazel version the project asks for."
+        ),
+        Target(
             key: "cocoapods.cache",
             title: "CocoaPods cache",
             producer: "CocoaPods",
@@ -434,22 +563,40 @@ public enum Catalog {
 
     // MARK: - AI and editor tooling
 
-    static let aiTools: [Target] = [
-        Target(
-            key: "vscode.caches",
-            title: "VS Code caches",
-            producer: "Visual Studio Code",
-            paths: [
-                "~/Library/Application Support/Code/Cache",
-                "~/Library/Application Support/Code/CachedData",
-                "~/Library/Application Support/Code/CachedExtensionVSIXs",
-                "~/Library/Application Support/Code/Code Cache",
-                "~/Library/Application Support/Code/GPUCache",
-            ],
+    /// VS Code and the editors built from it, by the folder each keeps in
+    /// Application Support, which is also its name except for VS Code's.
+    static let editorsBuiltOnVSCode = ["Code", "Cursor", "Windsurf", "Kiro"]
+
+    /// What any of them makes again at its next launch. `CachedData` is the
+    /// one Chromium does not have: compiled scripts, a folder per version of
+    /// the editor, none of which the next version uses.
+    static let editorCacheFolders = ["Cache", "CachedData", "CachedExtensionVSIXs", "Code Cache", "GPUCache"]
+
+    static let editorCaches: [Target] = editorsBuiltOnVSCode.map { editor in
+        let name = editor == "Code" ? "VS Code" : editor
+        return Target(
+            key: editor == "Code" ? "vscode.caches" : "\(editor.lowercased()).caches",
+            title: "\(name) caches",
+            producer: name,
+            paths: editorCacheFolders.map { "~/Library/Application Support/\(editor)/\($0)" },
             tier: .regenerating,
             refill: .asYouWork,
             regeneration: .automatic(detail: "rebuilt on next launch"),
-            consequence: "First launch after cleaning is slower. Settings, extensions and workspace state are untouched."
+            consequence: "First launch after cleaning is slower. Settings, extensions, chats and workspace state are untouched."
+        )
+    }
+
+    static let aiTools: [Target] = editorCaches + [
+        Target(
+            key: "claude.vm",
+            title: "Claude's virtual machine",
+            producer: "the Claude app, for Cowork",
+            paths: ["~/Library/Application Support/Claude/vm_bundles"],
+            tier: .userDecision,
+            refill: .asYouWork,
+            regeneration: .manual("Claude downloads it again the next time Cowork needs it."),
+            consequence: "The next Cowork session waits for a download of over a gigabyte, and the machine takes the same room again. Work a session left only inside the machine is lost; files it saved to your own folders are not in here.",
+            quitFirst: ["Claude"]
         ),
         Target(
             key: "huggingface.hub",
@@ -504,6 +651,26 @@ public enum Catalog {
     // MARK: - Browsers
 
     static let browsers: [Target] = [
+        Target(
+            key: "chrome.ai-model",
+            title: "Chrome's on-device AI model",
+            producer: "Google Chrome, for the AI features that run on this Mac",
+            paths: ["~/Library/Application Support/Google/Chrome/OptGuideOnDeviceModel"],
+            tier: .userDecision,
+            refill: .asYouWork,
+            regeneration: .manual("Chrome downloads it again by itself, about 4 GB, while On-device AI is on."),
+            consequence: "It comes back unless you also turn off On-device AI in Chrome, under Settings > System. Until then, AI features that run on this Mac do not work. Bookmarks, passwords and history are kept elsewhere and are not touched."
+        ),
+        Target(
+            key: "google.updater",
+            title: "Google update downloads",
+            producer: "Google's updater, for Chrome",
+            paths: ["~/Library/Application Support/Google/GoogleUpdater/crx_cache"],
+            tier: .rebuildCost,
+            refill: .asYouWork,
+            regeneration: .automatic(detail: "kept again with the next update"),
+            consequence: "The next Chrome update downloads the whole browser instead of only what changed."
+        ),
         Target(
             key: "browser.caches",
             title: "Browser caches",

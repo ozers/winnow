@@ -6,9 +6,12 @@ import WinnowKit
 /// What the detail window is showing.
 enum Pane: Hashable {
     case overview
+    case projects
     case map
     case doctor
     case finding(String)
+
+    static let projectsSymbol = "hammer"
 }
 
 /// Which pane is selected. Owned by the app so the menu bar popover can point
@@ -33,6 +36,7 @@ final class AppState {
     let cleanup: CleanupModel
     let map = MapModel()
     let doctor = DoctorModel()
+    let projects: ProjectsModel
     let navigation = Navigation()
 
     private(set) lazy var mainWindow = MainWindowController(state: self)
@@ -40,12 +44,20 @@ final class AppState {
     init(
         monitor: SpaceMonitor = SpaceMonitor(),
         survey: SurveyModel = SurveyModel(),
-        cleanup: CleanupModel = CleanupModel()
+        cleanup: CleanupModel = CleanupModel(),
+        projects: ProjectsModel = ProjectsModel()
     ) {
         self.monitor = monitor
         self.survey = survey
         self.cleanup = cleanup
+        self.projects = projects
     }
+
+    /// No question is open and nothing is being removed, so another may begin.
+    var isFree: Bool { cleanup.isIdle && projects.isIdle }
+
+    /// Something is being removed right now.
+    var isRemoving: Bool { cleanup.isRunning || projects.isRunning }
 
     private var accessWatch: Task<Void, Never>?
 
@@ -89,6 +101,7 @@ final class AppState {
     /// a sheet on a real window, never in the popover.
     func reviewCleanup() {
         mainWindow.show()
+        guard isFree else { return }
         cleanup.review()
     }
 }
@@ -170,9 +183,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// before removing them; stopping in between leaves them detached, still
     /// taking space, and out of sight.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let cleanup = AppState.shared.cleanup
-        guard cleanup.isRunning else { return .terminateNow }
-        cleanup.whenRunEnds = { sender.reply(toApplicationShouldTerminate: true) }
+        let state = AppState.shared
+        let quit: @MainActor () -> Void = { sender.reply(toApplicationShouldTerminate: true) }
+        // Only one of them can be running: each starts only when the other
+        // is idle.
+        if state.cleanup.isRunning {
+            state.cleanup.whenRunEnds = quit
+        } else if state.projects.isRunning {
+            state.projects.whenRunEnds = quit
+        } else {
+            return .terminateNow
+        }
         return .terminateLater
     }
 

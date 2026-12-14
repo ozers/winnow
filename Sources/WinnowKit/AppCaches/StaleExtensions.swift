@@ -16,21 +16,26 @@ public enum StaleExtensions {
     public static let keyPrefix = "editor.old-extensions."
 
     /// Editors by the folder they keep in the home folder.
-    static let editors: [(folder: String, name: String)] = [
-        (".vscode", "VS Code"),
-        (".vscode-insiders", "VS Code Insiders"),
-        (".vscode-oss", "VSCodium"),
-        (".cursor", "Cursor"),
-        (".windsurf", "Windsurf"),
-        (".kiro", "Kiro"),
-        (".antigravity", "Antigravity"),
+    static let editors: [(folder: String, name: String, app: String)] = [
+        (".vscode", "VS Code", "Visual Studio Code"),
+        (".vscode-insiders", "VS Code Insiders", "Visual Studio Code - Insiders"),
+        (".vscode-oss", "VSCodium", "VSCodium"),
+        (".cursor", "Cursor", "Cursor"),
+        (".windsurf", "Windsurf", "Windsurf"),
+        (".kiro", "Kiro", "Kiro"),
+        (".antigravity", "Antigravity", "Antigravity"),
     ]
 
-    public static func currentTargets(home: String = NSHomeDirectory()) -> [Target] {
+    /// - Parameter running: an editor that is open may still be running an old
+    ///   version until its window reloads, so its old versions are offered one
+    ///   by one instead of with the rest.
+    public static func currentTargets(home: String = NSHomeDirectory(), running: RunningPrograms = .now()) -> [Target] {
         editors.compactMap { editor in
             let paths = stale(in: home + "/" + editor.folder + "/extensions")
             guard !paths.isEmpty else { return nil }
-            return target(editor: editor.name, key: keyPrefix + editor.folder.dropFirst(), paths: paths)
+            var target = target(editor: editor.name, key: keyPrefix + editor.folder.dropFirst(), paths: paths)
+            target.isSuperseded = !running.isOpen(app: editor.app)
+            return target
         }
     }
 

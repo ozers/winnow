@@ -11,11 +11,19 @@ extension Catalog {
     /// Leftovers are found first and app caches stay out of them: a removed
     /// app's folder goes whole, so a cache inside it is already counted there.
     public static func onThisMac() -> [Target] {
+        let running = RunningPrograms.now()
         let leftovers = Leftovers.currentTargets()
         let caches = AppCaches.currentTargets(
             excludingPaths: CatalogAccess.permittedPaths(in: targets),
             excludingTrees: Set(leftovers.flatMap(\.paths))
         )
-        return targets + caches + StaleExtensions.currentTargets() + DeviceBackups.currentTargets() + leftovers + LaunchItems.currentTargets()
+        let found = targets + caches + StaleExtensions.currentTargets(running: running)
+            + SupersededTools.currentTargets(running: running)
+            + DeviceBackups.currentTargets() + leftovers + LaunchItems.currentTargets()
+        return found.map { target in
+            var target = target
+            target.openApp = target.quitFirst.first(where: running.isOpen(app:))
+            return target
+        }
     }
 }
