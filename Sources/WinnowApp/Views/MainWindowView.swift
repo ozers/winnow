@@ -73,12 +73,15 @@ struct MainWindowView: View {
                     .disabled(survey.isScanning || !state.isFree)
                     .help("Measure everything again. Scanning only reads.")
             }
-            ToolbarItem(placement: .primaryAction) {
-                // Named for what the click does, which is measure and show.
-                // The button that moves anything is in the sheet and says so.
-                Button("Clean Up…", action: cleanup.review)
-                    .disabled(!state.isFree || survey.isScanning)
-                    .help("See what Winnow would move to the Trash. Nothing moves until you confirm.")
+            // On the Overview the same button is in the bar, with its figure.
+            if state.navigation.selection != .overview, state.navigation.selection != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    // Named for what the click does, which is measure and show.
+                    // The button that moves anything is in the sheet and says so.
+                    Button("Clean Up…", action: cleanup.review)
+                        .disabled(!state.isFree || survey.isScanning)
+                        .help("See what Winnow would move to the Trash. Nothing moves until you confirm.")
+                }
             }
         }
         // A sheet, now that there is a real window to hang it on. The popover

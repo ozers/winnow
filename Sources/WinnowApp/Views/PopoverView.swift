@@ -4,7 +4,7 @@ import WinnowKit
 
 /// What opens under the menu bar item.
 ///
-/// One plain surface, divided by hairlines: how full the disk is, what one
+/// One glass panel, divided by hairlines: how full the disk is, what one
 /// click would clean, and a row of controls. The figure and the button
 /// describe the same thing: the number is what Clean Up would free with its
 /// defaults, so nothing here has to be read twice to be understood.
@@ -33,9 +33,10 @@ struct PopoverView: View {
         }
         .frame(width: 320)
         .background(WindowReader(window: $panelWindow))
-        // Its own surface rather than the menu bar window's bare glass, which
-        // let whatever page was behind the panel show through the text.
-        .background(Backdrop())
+        // The panel is the menu bar window's own glass. Bare, it let the text
+        // of whatever page was behind it through, so there is a veil over it:
+        // thin enough for colour and light, too thick for letters.
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.6).ignoresSafeArea())
     }
 
     // MARK: - Disk
@@ -316,6 +317,7 @@ private struct RoundButton: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
+        .glassControl()
         .help(help)
         .accessibilityLabel(help)
     }

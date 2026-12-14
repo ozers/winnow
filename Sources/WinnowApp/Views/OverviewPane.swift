@@ -90,6 +90,19 @@ struct OverviewPane: View {
                     .padding(.top, 2)
             }
         }
+        .actionBar {
+            let bytes = survey.proposal.bytes(enabling: CleanupProposal.defaultGroups)
+            if survey.findings.isEmpty {
+                Text("Measuring…")
+                    .foregroundStyle(.secondary)
+            } else {
+                BarFigure(bytes: bytes, caption: "ready to clean")
+            }
+            Button("Clean Up…", action: state.cleanup.review)
+                .buttonStyle(.borderedProminent)
+                .disabled(!state.isFree || survey.isScanning)
+                .help("Measures again and shows what would go. Nothing moves until you confirm.")
+        }
     }
 
     private struct Note {
@@ -130,6 +143,13 @@ struct OverviewPane: View {
         return notes
     }
 
+    /// What freeing the whole total takes. An app that is open keeps its item
+    /// out of reach, and then choosing it is not enough.
+    private var condition: String {
+        let open = Set(survey.findings.compactMap(\.target.openApp)).sorted()
+        return open.isEmpty ? "if you choose all of it" : "if you quit \(open.formatted(.list(type: .and).locale(Locale(identifier: "en")))) and choose all of it"
+    }
+
     @ViewBuilder
     private var reclaimable: some View {
         if survey.findings.isEmpty {
@@ -155,13 +175,11 @@ struct OverviewPane: View {
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
-                    // Two figures that are easy to take for one: all there
-                    // is, and what the button does without being told more.
-                    Text("can be freed, \(ByteFormat.string(survey.proposal.bytes(enabling: CleanupProposal.defaultGroups))) of it by Clean Up")
+                    Text("can be freed, \(condition)")
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .help("The rest is yours to decide: things that hold data, or that their app will download again.")
+                        .help("More than Clean Up takes by itself: some of it holds data, or will be downloaded again by its app.")
                 }
                 Breakdown(
                     findings: survey.lasting,

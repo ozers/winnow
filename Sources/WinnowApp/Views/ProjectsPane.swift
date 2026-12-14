@@ -32,6 +32,14 @@ struct ProjectsPane: View {
 
             places
         }
+        .actionBar {
+            let chosen = model.chosenBuilds
+            BarFigure(bytes: Self.sum(chosen), caption: "selected")
+            Button("Delete…", action: model.askToDelete)
+                .buttonStyle(.borderedProminent)
+                .disabled(chosen.isEmpty || !state.isFree)
+                .help("Measures these again and asks. Nothing is deleted by this click.")
+        }
         .task { model.startIfNeeded() }
     }
 
@@ -76,25 +84,15 @@ struct ProjectsPane: View {
     }
 
     private func summary(_ report: ProjectScanner.Report) -> some View {
-        let chosen = model.chosenBuilds
-        return HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ByteFormat.string(Self.sum(chosen)))
-                    .font(Look.figure(40))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .contentTransition(.numericText())
-                Text("selected of \(ByteFormat.string(Self.sum(report.builds)))\(disks(report.builds))")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 12)
-            Button("Delete…", action: model.askToDelete)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(chosen.isEmpty || !state.isFree)
-                .help("Measures these again and asks. Nothing is deleted by this click.")
+        VStack(alignment: .leading, spacing: 2) {
+            Text(ByteFormat.string(Self.sum(report.builds)))
+                .font(Look.figure(40))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text("of build output\(disks(report.builds))")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

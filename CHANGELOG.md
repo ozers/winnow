@@ -4,11 +4,11 @@
 
 - Projects: a page and `winnow projects` for the build output in your projects (Flutter, Gradle, Maven, Node, Swift, Rust, CocoaPods, Python, Xcode), on any disk. Each folder is recognised by its tool's project file, one with files committed to git is left out, and release archives, dSYMs, mapping and symbol files stay. What nobody has used for two weeks is ticked; it is deleted at once, after a question that says so
 - Old versions are part of Clean Up: replaced Claude Code versions, unfinished Codex installs, and old editor extensions while the editor is closed
-- New look: plain surfaces and one accent instead of coloured gradients and a colour per category. Orange is left for low space and for what would be lost
+- New look: plain surfaces and one accent instead of coloured gradients and a colour per category. On macOS 26, Liquid Glass on what floats over the content: the menu bar panel, the toolbar and sidebar, and a bar at the bottom of a page with its one action. Earlier systems get the standard materials. Orange is left for low space and for what would be lost
 - New in the catalog: Chrome's on-device AI model and update downloads, Claude's virtual machine (only while Claude is closed), the Dart analysis cache, Cursor, Windsurf and Kiro caches, Gradle versions, Kotlin/Native, Cypress, Deno, Corepack, Prisma, node-gyp, Poetry, pre-commit, Coursier, Composer, golangci-lint and Bazelisk
 - The uv cache is measured where uv keeps it, `~/.cache/uv`; it used to be missed
 - `winnow targets` lists what was found on this Mac too: app caches, old versions and backups, not only the fixed catalog
-- The total no longer says it "stays freed": part of it is made or downloaded again as you work. The Overview says how much of it Clean Up takes by itself
+- The total no longer says it "stays freed": part of it is made or downloaded again as you work. The Overview says what freeing all of it takes, and how much Clean Up takes by itself
 - Checkup and `winnow doctor` ask launchd whether a system item is loaded, and leave `launchctl bootout` out of the command when it isn't: it failed with "Boot-out failed: 3: No such process" although the removal had worked. They also no longer say launchd keeps retrying an item it doesn't hold
 - Return no longer confirms a clean-up; only a click on the button does, as in the single-item question
 - Clean Up says how far it has got: the item being measured with a progress bar, then the space the disk has given back so far

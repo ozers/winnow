@@ -397,12 +397,24 @@ enum AppSnapshots {
 
     // MARK: - The panel, over something
 
-    /// Hosts a view in a borderless window over a plain grey, standing in for
-    /// the desktop. It takes the place of the menu bar window, which a script cannot open; the system's own panel
+    static let wallpaper = ProcessInfo.processInfo.environment["WINNOW_SNAPSHOT_DESKTOP"].flatMap(NSImage.init(contentsOfFile:))
+
+    /// The wallpaper to draw glass over: `WINNOW_SNAPSHOT_DESKTOP` names a
+    /// picture, and without one it is a plain grey.
+    @ViewBuilder
+    private static func desktop(_ scheme: ColorScheme) -> some View {
+        if let wallpaper {
+            Color.clear.overlay { Image(nsImage: wallpaper).resizable().scaledToFill() }.clipped()
+        } else {
+            scheme == .dark ? Color(white: 0.05) : Color(white: 0.82)
+        }
+    }
+
+    /// Hosts a view in a borderless window over the desktop's picture. It takes the place of the menu bar window, which a script cannot open; the system's own panel
     /// chrome is not part of the picture.
     private static func renderPanel(_ content: some View, named name: String, scheme: ColorScheme, in base: URL) {
         _ = NSApplication.shared
-        let backdrop = (scheme == .dark ? Color(white: 0.05) : Color(white: 0.82))
+        let backdrop = desktop(scheme)
         let host = NSHostingController(rootView:
             ZStack {
                 backdrop
@@ -410,7 +422,7 @@ enum AppSnapshots {
                 // this stands in for that shape.
                 content
                     .environment(\.controlActiveState, .key)
-                    .clipShape(.rect(cornerRadius: 22))
+                    .modifier(PanelGlass())
                     .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
                     .padding(28)
             }
@@ -516,7 +528,16 @@ enum AppSnapshots {
     }
 }
 
-
+/// Stands in for the menu bar window's own glass, which is not in the picture.
+private struct PanelGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.clipShape(.rect(cornerRadius: 22)).glassEffect(.regular, in: .rect(cornerRadius: 22))
+        } else {
+            content.background(.regularMaterial).clipShape(.rect(cornerRadius: 22))
+        }
+    }
+}
 
 /// Tells the window's views they are in the key window, for the harness only.
 struct SnapshotActiveState: ViewModifier {

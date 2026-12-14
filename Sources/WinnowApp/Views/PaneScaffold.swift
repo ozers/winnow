@@ -8,7 +8,7 @@ import SwiftUI
 /// two can be seen. There is no colour for a category: a legend of five
 /// colours was five things to learn and none of them mattered.
 enum Look {
-    static let cardRadius: CGFloat = 14
+    static let cardRadius: CGFloat = 18
 
     /// Steps of the accent, largest share first. One bar's parts are told
     /// apart by how dark they are, and by their order.
@@ -24,12 +24,17 @@ enum Look {
     }
 }
 
-/// The plain surface behind a pane.
+/// The surface behind a pane: the desktop, frosted, with enough of the
+/// window's own grey over it that a card's edge shows on any wallpaper.
 struct Backdrop: View {
-    @Environment(\.colorScheme) private var scheme
-
     var body: some View {
-        (scheme == .dark ? Color(white: 0.115) : Color(white: 0.965))
+        DesktopMaterial(wallpaper: AppSnapshots.wallpaper)
+            .background {
+                if let wallpaper = AppSnapshots.wallpaper {
+                    Color.clear.overlay { Image(nsImage: wallpaper).resizable().scaledToFill() }.clipped()
+                }
+            }
+            .overlay(Color(nsColor: .windowBackgroundColor).opacity(0.8))
             .ignoresSafeArea()
             .accessibilityHidden(true)
     }
@@ -122,7 +127,7 @@ private struct CardSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(scheme == .dark ? Color(white: 0.16) : .white, in: .rect(cornerRadius: cornerRadius))
+            .background(scheme == .dark ? Color.white.opacity(0.07) : .white.opacity(0.85), in: .rect(cornerRadius: cornerRadius))
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius)
                     .strokeBorder(.primary.opacity(scheme == .dark ? 0.08 : 0.07), lineWidth: 1)

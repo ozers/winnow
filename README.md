@@ -562,6 +562,9 @@ project it makes for the purpose:
 WINNOW_SNAPSHOT_DIR=/tmp/snaps .build/debug/WinnowApp
 ```
 
+Glass shows what is behind it, so look at it over a picture too:
+`WINNOW_SNAPSHOT_DESKTOP=/path/to/wallpaper.jpg`.
+
 `Scripts/bundle.sh` signs with your Developer ID or Apple Development identity
 if it finds one. That matters locally too, because macOS ties a Full Disk
 Access grant to the app's signature, and an ad hoc signature changes on every
