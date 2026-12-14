@@ -27,6 +27,14 @@ public enum IndexingState: Sendable, Equatable {
         else if text.hasPrefix("Spotlight server is disabled") { self = .serverDisabled }
         else { self = .unrecognised(text) }
     }
+
+    /// Whether the state leaves open if search works, so it has to be tried.
+    var needsProbe: Bool {
+        switch self {
+        case .enabled, .unrecognised: true
+        default: false
+        }
+    }
 }
 
 public struct MdutilStatus: Sendable, Equatable {
@@ -160,7 +168,7 @@ public struct SpotlightDoctor: Sendable {
     func examine(_ status: MdutilStatus) -> SpotlightVolume {
         let holdsHome = status.path == Self.dataVolume
         let probe: SpotlightProbe
-        if status.state == .enabled {
+        if status.state.needsProbe {
             let scope = holdsHome ? home : status.path
             probe = ask(in: scope)
         } else {
@@ -268,8 +276,23 @@ public struct SpotlightDoctor: Sendable {
             verdict = .off
             explanation = "The Spotlight server itself is switched off. Winnow does not know a safe single command to undo every way that can happen, so it is reporting rather than guessing."
         case .unrecognised(let text):
-            verdict = .unknown
-            explanation = "mdutil said: \"\(text)\". Winnow does not recognise that state, so it makes no claim either way."
+            // "Error: unknown indexing state." is one mdutil really prints,
+            // for a volume it has no answer about. So search is tried, and
+            // what that shows is the answer.
+            let said = "macOS gives no indexing state for this disk (mdutil said \"\(text.trimmingCharacters(in: CharacterSet(charactersIn: ".")))\")"
+            switch probe {
+            case .found(let item):
+                verdict = .working
+                explanation = "\(said), but Spotlight found \"\(item)\" where it is, so search works."
+            case .missing(let items):
+                verdict = .incomplete
+                let list = items.map { "\"\($0)\"" }.joined(separator: ", ")
+                explanation = "\(said), and Spotlight did not find \(list), which exist and are over an hour old. Restart the Mac first: that starts Spotlight afresh and erases nothing. If this is still here an hour later, run these in order."
+                remedies = [turnOn, rebuild]
+            case .unanswered, .nothingToAsk, .notAsked:
+                verdict = .unknown
+                explanation = "\(said), and Winnow could not try a search here, so it makes no claim either way."
+            }
         case .enabled:
             switch probe {
             case .found(let item):

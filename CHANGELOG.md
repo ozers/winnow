@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Checkup and `winnow doctor`: when macOS gives no indexing state for a disk ("unknown indexing state"), Winnow tries a search and reports what that shows, with what to do, instead of "couldn't tell"
+
 ## 0.2.0 — 2026-12-14
 
 - Projects: a page and `winnow projects` for the build output in your projects (Flutter, Gradle, Maven, Node, Swift, Rust, CocoaPods, Python, Xcode), on any disk. Each folder is recognised by its tool's project file, one with files committed to git is left out, and release archives, dSYMs, mapping and symbol files stay. What nobody has used for two weeks is ticked; it is deleted at once, after a question that says so

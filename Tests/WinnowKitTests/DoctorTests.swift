@@ -53,6 +53,35 @@ private let recordedMdutil = """
         #expect(volume.remedies.isEmpty)
     }
 
+    @Test("when mdutil has no state to give, search is tried and its result is the answer")
+    func unknownStateIsTried() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("winnow-doctor-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home.appendingPathComponent("Projects"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        func verdict(mdfind: CommandOutcome) throws -> SpotlightVolume {
+            let doctor = SpotlightDoctor(
+                runner: ScriptedRunner(answers: [
+                    "mdutil": .finished(status: 0, stdout: "/System/Volumes/Data:\n\tError: unknown indexing state.\n"),
+                    "mdfind": mdfind,
+                ]),
+                home: home.path, now: Date().addingTimeInterval(7200)
+            )
+            return try #require(doctor.diagnose().volumes.first)
+        }
+
+        #expect(try verdict(mdfind: .finished(status: 0, stdout: "1\n")).verdict == .working)
+        #expect(try verdict(mdfind: .timedOut).verdict == .unknown)
+
+        let broken = try verdict(mdfind: .finished(status: 0, stdout: "0\n"))
+        #expect(broken.verdict == .incomplete)
+        #expect(broken.explanation.contains("unknown indexing state"))
+        // The one that erases nothing comes first.
+        #expect(broken.remedies.map(\.command) == [
+            "sudo mdutil -i on /System/Volumes/Data", "sudo mdutil -E /System/Volumes/Data",
+        ])
+    }
+
     @Test("the never-index opt-out is recognised before the generic 'disabled' line")
     func neverIndexFile() {
         let line = "\tIndexing and searching disabled because of \".metadata_never_index\" file at root of volume."
